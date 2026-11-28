@@ -166,11 +166,11 @@ func (a *RequestHeaderAuthenticator) Load(ctx context.Context, kubeClient kubern
 func (a *RequestHeaderAuthenticator) Watch(ctx context.Context, factory informers.SharedInformerFactory) {
 	informer := factory.Core().V1().ConfigMaps().Informer()
 	_, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
-		AddFunc: func(obj interface{}) { a.handleConfigMapEvent(obj) },
-		UpdateFunc: func(_, newObj interface{}) {
+		AddFunc: func(obj any) { a.handleConfigMapEvent(obj) },
+		UpdateFunc: func(_, newObj any) {
 			a.handleConfigMapEvent(newObj)
 		},
-		DeleteFunc: func(obj interface{}) {
+		DeleteFunc: func(obj any) {
 			if !isRequestHeaderAuthConfigMap(obj) {
 				return
 			}
@@ -186,12 +186,14 @@ func (a *RequestHeaderAuthenticator) Watch(ctx context.Context, factory informer
 
 // isRequestHeaderAuthConfigMap reports whether obj is the
 // extension-apiserver-authentication ConfigMap in kube-system.
-func isRequestHeaderAuthConfigMap(obj interface{}) bool {
+func isRequestHeaderAuthConfigMap(obj any) bool {
 	cm, ok := obj.(*corev1.ConfigMap)
 	if !ok {
-		if deleted, ok := obj.(cache.DeletedFinalStateUnknown); ok {
-			cm, ok = deleted.Obj.(*corev1.ConfigMap)
+		deleted, ok := obj.(cache.DeletedFinalStateUnknown)
+		if !ok {
+			return false
 		}
+		cm, ok = deleted.Obj.(*corev1.ConfigMap)
 		if !ok {
 			return false
 		}
@@ -199,7 +201,7 @@ func isRequestHeaderAuthConfigMap(obj interface{}) bool {
 	return cm.Namespace == requestHeaderAuthNamespace && cm.Name == requestHeaderAuthConfigMap
 }
 
-func (a *RequestHeaderAuthenticator) handleConfigMapEvent(obj interface{}) {
+func (a *RequestHeaderAuthenticator) handleConfigMapEvent(obj any) {
 	cm, ok := obj.(*corev1.ConfigMap)
 	if !ok {
 		return

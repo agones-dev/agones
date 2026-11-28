@@ -37,6 +37,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes/fake"
+	"k8s.io/client-go/tools/cache"
 )
 
 func testLogger() *logrus.Entry {
@@ -335,6 +336,26 @@ func TestRequestHeaderAuthenticatorIgnoresOtherConfigMaps(t *testing.T) {
 	_, ok, err = auth.AuthenticateRequest(requestWithClientCert(cert2))
 	require.Error(t, err)
 	assert.False(t, ok)
+}
+
+// TestIsRequestHeaderAuthConfigMapDeleted checks that a deleted
+// extension-apiserver-authentication ConfigMap, delivered by the informer
+// wrapped in DeletedFinalStateUnknown, is still recognised.
+func TestIsRequestHeaderAuthConfigMapDeleted(t *testing.T) {
+	t.Parallel()
+
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+		Namespace: requestHeaderAuthNamespace,
+		Name:      requestHeaderAuthConfigMap,
+	}}
+	assert.True(t, isRequestHeaderAuthConfigMap(cache.DeletedFinalStateUnknown{Key: "kube-system/extension-apiserver-authentication", Obj: cm}))
+
+	other := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{
+		Namespace: requestHeaderAuthNamespace,
+		Name:      "some-other-config",
+	}}
+	assert.False(t, isRequestHeaderAuthConfigMap(cache.DeletedFinalStateUnknown{Key: "kube-system/some-other-config", Obj: other}))
+	assert.False(t, isRequestHeaderAuthConfigMap(cache.DeletedFinalStateUnknown{Key: "kube-system/extension-apiserver-authentication", Obj: "not-a-configmap"}))
 }
 
 func TestAPIServerResourceHandlerRequestHeaderAuth(t *testing.T) {
