@@ -36,9 +36,9 @@ import (
 const (
 	// fetchTimeout is how long to wait when downloading a Wasm module.
 	fetchTimeout = 15 * time.Second
-	// callTimeoutMilliseconds is how long a single call to a Wasm function can run for, including
-	// creating the instance that it runs on.
-	callTimeoutMilliseconds = 5000
+	// callTimeout is how long a single call to a Wasm function can run for, including creating the
+	// instance that it runs on.
+	callTimeout = 5 * time.Second
 )
 
 // Cache is a fixed size, least recently used cache of compiled Wasm modules, keyed by where the
@@ -126,7 +126,7 @@ func (c *Cache) call(ctx context.Context, m *module, wp *pluginsv1.WasmPolicy, i
 	}
 
 	// creating an instance runs the module's start section, so the timeout has to cover it, as well as the call.
-	ctx, cancel := context.WithTimeout(ctx, callTimeoutMilliseconds*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 
 	// instances are not thread safe, so each call gets its own.
@@ -226,12 +226,17 @@ func (c *Cache) compile(ctx context.Context, wp *pluginsv1.WasmPolicy, u *url.UR
 	}
 
 	manifest := extism.Manifest{
-		Wasm:    []extism.Wasm{extism.WasmData{Data: b, Hash: wp.Hash}},
-		Timeout: callTimeoutMilliseconds,
+		Wasm: []extism.Wasm{extism.WasmData{Data: b, Hash: wp.Hash}},
 	}
 
-	// the compiled module outlives this request, so it is not tied to its context.
-	compiled, err := extism.NewCompiledPlugin(context.Background(), manifest, extism.PluginConfig{EnableWasi: true, RuntimeConfig: c.runtimeConfig}, []extism.HostFunction{})
+	runtimeConfig := c.runtimeConfig
+	if runtimeConfig == nil {
+		runtimeConfig = wazero.NewRuntimeConfig()
+	}
+	// so that callTimeout stops a module that is still running.
+	runtimeConfig = runtimeConfig.WithCloseOnContextDone(true)
+
+	compiled, err := extism.NewCompiledPlugin(ctx, manifest, extism.PluginConfig{EnableWasi: true, RuntimeConfig: runtimeConfig}, []extism.HostFunction{})
 	if err != nil {
 		return nil, c.errs.Wrapf(err, "failed to compile wasm module from %s", u.String())
 	}
