@@ -65,13 +65,16 @@ Steps to upgrade Golang version and dependencies:
 - [ ] Run the following to generate and push the new example images:
 
   - [ ] In `examples/allocation-endpoint`, run: `make cloud-build`
-  - [ ] In `examples/autoscaler-webhook`, run: `make cloud-build`
   - [ ] In `examples/crd-client`, run: `make cloud-build`
   - [ ] In `examples/custom-controller`, run: `make cloud-build`
   - [ ] In `examples/simple-game-server`, run: `make cloud-build`
   - [ ] In `examples/simple-genai-server`, run: `make cloud-build`
   - [ ] In `examples/supertuxkart`, run: `make cloud-build`
   - [ ] In `examples/xonotic`, run: `make cloud-build`
+
+  `autoscaler-webhook` doesn't need a manual push: the
+  [Publish Example Images](https://github.com/agones-dev/agones/actions/workflows/publish_example_images.yaml)
+  workflow publishes its new version to GHCR when this PR merges.
 
 - [ ] Create a PR for the above changes and send for review
 
