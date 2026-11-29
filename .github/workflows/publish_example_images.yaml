@@ -52,6 +52,9 @@ jobs:
           # The examples to publish, by directory under examples/.
           examples=(
             autoscaler-webhook
+            crd-client
+            custom-controller
+            supertuxkart
           )
           # Registry paths must be lowercase.
           registry="ghcr.io/${GITHUB_REPOSITORY,,}/examples"
