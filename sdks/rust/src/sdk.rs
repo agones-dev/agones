@@ -432,11 +432,15 @@ fn negative_amount(amount: i64) -> crate::errors::Error {
 mod tests {
     use super::*;
     use crate::errors::Error;
+    use std::{
+        convert::Infallible,
+        future::{ready, Ready},
+        sync::{Arc, Mutex},
+        task::{Context, Poll},
+    };
+    use tonic::{body::BoxBody, codegen::Service, server::NamedService, Code, Status};
 
-    // An Sdk whose channel points at a closed port, so any call that reaches the network fails
-    // with a transport error rather than the client-side validation error.
-    fn unconnected_sdk() -> Sdk {
-        let channel = Channel::from_static("http://127.0.0.1:1").connect_lazy();
+    fn sdk_for(channel: Channel) -> Sdk {
         Sdk {
             client: SdkClient::new(channel.clone()),
             alpha: Alpha::new(channel.clone()),
@@ -444,10 +448,65 @@ mod tests {
         }
     }
 
+    // An Sdk whose channel points at a closed port, so any call that reaches the network fails
+    // with a transport error rather than the client-side validation error.
+    fn unconnected_sdk() -> Sdk {
+        sdk_for(Channel::from_static("http://127.0.0.1:1").connect_lazy())
+    }
+
+    // RecordingServer is an SDK gRPC server that records the path of every RPC it receives.
+    // GetCounter fails with NOT_FOUND, as for a Counter that does not exist, and every other RPC
+    // fails with INVALID_ARGUMENT, as the SDK server does for an UpdateCounter with no changes.
+    #[derive(Clone, Default)]
+    struct RecordingServer {
+        calls: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl NamedService for RecordingServer {
+        const NAME: &'static str = "agones.dev.sdk.SDK";
+    }
+
+    impl<B> Service<http::Request<B>> for RecordingServer {
+        type Response = http::Response<BoxBody>;
+        type Error = Infallible;
+        type Future = Ready<std::result::Result<Self::Response, Infallible>>;
+
+        fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<std::result::Result<(), Infallible>> {
+            Poll::Ready(Ok(()))
+        }
+
+        fn call(&mut self, req: http::Request<B>) -> Self::Future {
+            let path = req.uri().path().to_string();
+            let status = if path == "/agones.dev.sdk.SDK/GetCounter" {
+                Status::not_found("counter not found")
+            } else {
+                Status::invalid_argument("malformed CounterUpdateRequest")
+            };
+            self.calls.lock().unwrap().push(path);
+            ready(Ok(status.into_http()))
+        }
+    }
+
+    async fn recording_sdk() -> (Sdk, Arc<Mutex<Vec<String>>>) {
+        let server = RecordingServer::default();
+        let calls = server.calls.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(
+            tonic::transport::Server::builder()
+                .add_service(server)
+                .serve_with_incoming(tokio_stream::wrappers::TcpListenerStream::new(listener)),
+        );
+        let channel = Channel::from_shared(format!("http://{}", addr))
+            .unwrap()
+            .connect_lazy();
+        (sdk_for(channel), calls)
+    }
+
     fn assert_invalid_argument(result: Result<()>) {
         match result {
             Err(Error::Rpc(status)) => {
-                assert_eq!(status.code(), tonic::Code::InvalidArgument);
+                assert_eq!(status.code(), Code::InvalidArgument);
                 assert!(status.message().contains("found -1"), "{}", status.message());
             }
             other => panic!("expected InvalidArgument, got {:?}", other),
@@ -465,17 +524,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn zero_counter_diff_reaches_the_server() {
-        // A zero amount passes client-side validation and is sent to the server as a GetCounter.
-        let mut sdk = unconnected_sdk();
+    async fn zero_counter_diff_only_gets_the_counter() {
+        let (mut sdk, calls) = recording_sdk().await;
         for result in [
-            sdk.increment_counter("rooms", 0).await,
-            sdk.decrement_counter("rooms", 0).await,
+            sdk.increment_counter("missing", 0).await,
+            sdk.decrement_counter("missing", 0).await,
         ] {
             match result {
-                Err(Error::Rpc(status)) => assert_ne!(status.code(), tonic::Code::InvalidArgument),
-                other => panic!("expected a connection error, got {:?}", other),
+                Err(Error::Rpc(status)) => assert_eq!(status.code(), Code::NotFound),
+                other => panic!("expected NotFound from GetCounter, got {:?}", other),
             }
         }
+        assert_eq!(
+            *calls.lock().unwrap(),
+            vec!["/agones.dev.sdk.SDK/GetCounter"; 2]
+        );
+    }
+
+    #[tokio::test]
+    async fn nonzero_counter_diff_updates_the_counter() {
+        let (mut sdk, calls) = recording_sdk().await;
+        let _ = sdk.increment_counter("rooms", 1).await;
+        let _ = sdk.decrement_counter("rooms", 1).await;
+        assert_eq!(
+            *calls.lock().unwrap(),
+            vec!["/agones.dev.sdk.SDK/UpdateCounter"; 2]
+        );
     }
 }
