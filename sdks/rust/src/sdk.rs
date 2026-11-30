@@ -229,4 +229,253 @@ impl Sdk {
             .await
             .map(|stream| stream.into_inner())?)
     }
+
+    /// get_counter_count returns the Count for a Counter, given the Counter's key (name).
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn get_counter_count(&mut self, key: &str) -> Result<i64> {
+        Ok(self
+            .client
+            .get_counter(api::GetCounterRequest { name: key.to_string() })
+            .await
+            .map(|c| c.into_inner().count)?)
+    }
+
+    /// increment_counter increases a counter by the given nonnegative integer amount.
+    /// Will error if the key was not predefined in the GameServer resource on creation, or if the
+    /// resulting count would exceed capacity (to the latest knowledge of the SDK); in that case, no
+    /// increment occurs. An amount of zero only checks that the Counter exists.
+    ///
+    /// Note: A potential race condition here is that if count values are set from both the SDK and
+    /// through the K8s API (Allocation or otherwise), since the SDK append operation back to the CRD
+    /// value is batched asynchronous any value incremented past the capacity will be silently truncated.
+    pub async fn increment_counter(&mut self, key: &str, amount: i64) -> Result<()> {
+        if amount < 0 {
+            return Err(negative_amount(amount));
+        }
+        self.update_counter_diff(key, amount).await
+    }
+
+    /// decrement_counter decreases the current count by the given nonnegative integer amount.
+    /// Will error if the key was not predefined in the GameServer resource on creation, or if the
+    /// resulting count would be below zero (to the latest knowledge of the SDK); in that case, no
+    /// decrement occurs. An amount of zero only checks that the Counter exists.
+    pub async fn decrement_counter(&mut self, key: &str, amount: i64) -> Result<()> {
+        if amount < 0 {
+            return Err(negative_amount(amount));
+        }
+        self.update_counter_diff(key, -amount).await
+    }
+
+    /// set_counter_count sets a count to the given value. Use with care, as this will overwrite any previous
+    /// invocations’ value. Cannot be greater than Capacity.
+    pub async fn set_counter_count(&mut self, key: &str, amount: i64) -> Result<()> {
+        Ok(self
+            .client
+            .update_counter(api::UpdateCounterRequest {
+                counter_update_request: Some(api::CounterUpdateRequest {
+                    name: key.to_string(),
+                    count: Some(amount),
+                    capacity: None,
+                    count_diff: 0,
+                }),
+            })
+            .await
+            .map(|_| ())?)
+    }
+
+    /// get_counter_capacity returns the Capacity for a Counter, given the Counter's key (name).
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn get_counter_capacity(&mut self, key: &str) -> Result<i64> {
+        Ok(self
+            .client
+            .get_counter(api::GetCounterRequest { name: key.to_string() })
+            .await
+            .map(|c| c.into_inner().capacity)?)
+    }
+
+    /// set_counter_capacity sets the capacity for the given Counter. A capacity of 0 is no capacity.
+    pub async fn set_counter_capacity(&mut self, key: &str, amount: i64) -> Result<()> {
+        Ok(self
+            .client
+            .update_counter(api::UpdateCounterRequest {
+                counter_update_request: Some(api::CounterUpdateRequest {
+                    name: key.to_string(),
+                    count: None,
+                    capacity: Some(amount),
+                    count_diff: 0,
+                }),
+            })
+            .await
+            .map(|_| ())?)
+    }
+
+    /// get_list_capacity returns the Capacity for a List, given the List's key (name).
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn get_list_capacity(&mut self, key: &str) -> Result<i64> {
+        Ok(self
+            .client
+            .get_list(api::GetListRequest { name: key.to_string() })
+            .await
+            .map(|l| l.into_inner().capacity)?)
+    }
+
+    /// set_list_capacity sets the capacity for a given list. Capacity must be between 0 and the
+    /// server's configured maximum (`gameservers.lists.maxItems` in the Helm values, default 1000).
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn set_list_capacity(&mut self, key: &str, amount: i64) -> Result<()> {
+        Ok(self
+            .client
+            .update_list(api::UpdateListRequest {
+                list: Some(api::List {
+                    name: key.to_string(),
+                    capacity: amount,
+                    values: vec![],
+                }),
+                update_mask: Some(prost_types::FieldMask {
+                    paths: vec!["capacity".to_string()],
+                }),
+            })
+            .await
+            .map(|_| ())?)
+    }
+
+    /// list_contains returns if a string exists in a List's values list, given the List's key (name)
+    /// and the string value. Search is case-sensitive.
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn list_contains(&mut self, key: &str, value: &str) -> Result<bool> {
+        Ok(self
+            .client
+            .get_list(api::GetListRequest { name: key.to_string() })
+            .await
+            .map(|l| l.into_inner().values.iter().any(|v| v == value))?)
+    }
+
+    /// get_list_length returns the length of the Values list for a List, given the List's key (name).
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn get_list_length(&mut self, key: &str) -> Result<usize> {
+        Ok(self
+            .client
+            .get_list(api::GetListRequest { name: key.to_string() })
+            .await
+            .map(|l| l.into_inner().values.len())?)
+    }
+
+    /// get_list_values returns the Values for a List, given the List's key (name).
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn get_list_values(&mut self, key: &str) -> Result<Vec<String>> {
+        Ok(self
+            .client
+            .get_list(api::GetListRequest { name: key.to_string() })
+            .await
+            .map(|l| l.into_inner().values)?)
+    }
+
+    /// append_list_value appends a string to a List's values list, given the List's key (name)
+    /// and the string value. Will error if the string already exists in the list.
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    /// Will error if the list is already at capacity.
+    pub async fn append_list_value(&mut self, key: &str, value: &str) -> Result<()> {
+        Ok(self
+            .client
+            .add_list_value(api::AddListValueRequest {
+                name: key.to_string(),
+                value: value.to_string(),
+            })
+            .await
+            .map(|_| ())?)
+    }
+
+    /// delete_list_value removes a string from a List's values list, given the List's key (name)
+    /// and the string value. Will error if the string does not exist in the list.
+    /// Will error if the key was not predefined in the GameServer resource on creation.
+    pub async fn delete_list_value(&mut self, key: &str, value: &str) -> Result<()> {
+        Ok(self
+            .client
+            .remove_list_value(api::RemoveListValueRequest {
+                name: key.to_string(),
+                value: value.to_string(),
+            })
+            .await
+            .map(|_| ())?)
+    }
+
+    async fn update_counter_diff(&mut self, key: &str, count_diff: i64) -> Result<()> {
+        if count_diff == 0 {
+            // The SDK server rejects an update with no changes, so only check the Counter exists.
+            return Ok(self
+                .client
+                .get_counter(api::GetCounterRequest { name: key.to_string() })
+                .await
+                .map(|_| ())?);
+        }
+        Ok(self
+            .client
+            .update_counter(api::UpdateCounterRequest {
+                counter_update_request: Some(api::CounterUpdateRequest {
+                    name: key.to_string(),
+                    count: None,
+                    capacity: None,
+                    count_diff,
+                }),
+            })
+            .await
+            .map(|_| ())?)
+    }
+}
+
+fn negative_amount(amount: i64) -> crate::errors::Error {
+    tonic::Status::invalid_argument(format!("amount must be a positive int64, found {}", amount))
+        .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::errors::Error;
+
+    // An Sdk whose channel points at a closed port, so any call that reaches the network fails
+    // with a transport error rather than the client-side validation error.
+    fn unconnected_sdk() -> Sdk {
+        let channel = Channel::from_static("http://127.0.0.1:1").connect_lazy();
+        Sdk {
+            client: SdkClient::new(channel.clone()),
+            alpha: Alpha::new(channel.clone()),
+            beta: Beta::new(channel),
+        }
+    }
+
+    fn assert_invalid_argument(result: Result<()>) {
+        match result {
+            Err(Error::Rpc(status)) => {
+                assert_eq!(status.code(), tonic::Code::InvalidArgument);
+                assert!(status.message().contains("found -1"), "{}", status.message());
+            }
+            other => panic!("expected InvalidArgument, got {:?}", other),
+        }
+    }
+
+    #[tokio::test]
+    async fn increment_counter_rejects_negative_amount() {
+        assert_invalid_argument(unconnected_sdk().increment_counter("rooms", -1).await);
+    }
+
+    #[tokio::test]
+    async fn decrement_counter_rejects_negative_amount() {
+        assert_invalid_argument(unconnected_sdk().decrement_counter("rooms", -1).await);
+    }
+
+    #[tokio::test]
+    async fn zero_counter_diff_reaches_the_server() {
+        // A zero amount passes client-side validation and is sent to the server as a GetCounter.
+        let mut sdk = unconnected_sdk();
+        for result in [
+            sdk.increment_counter("rooms", 0).await,
+            sdk.decrement_counter("rooms", 0).await,
+        ] {
+            match result {
+                Err(Error::Rpc(status)) => assert_ne!(status.code(), tonic::Code::InvalidArgument),
+                other => panic!("expected a connection error, got {:?}", other),
+            }
+        }
+    }
 }
