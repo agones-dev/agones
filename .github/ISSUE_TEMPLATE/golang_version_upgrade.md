@@ -72,10 +72,6 @@ Steps to upgrade Golang version and dependencies:
   - [ ] In `examples/supertuxkart`, run: `make cloud-build`
   - [ ] In `examples/xonotic`, run: `make cloud-build`
 
-  `autoscaler-webhook` doesn't need a manual push: the
-  [Publish Example Images](https://github.com/agones-dev/agones/actions/workflows/publish_example_images.yaml)
-  workflow publishes its new version to GHCR when this PR merges.
-
 - [ ] Create a PR for the above changes and send for review
 
 - [ ] Merge the above PR after it is approved
