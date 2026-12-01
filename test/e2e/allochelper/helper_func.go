@@ -315,12 +315,6 @@ func GetAllocatorClient(ctx context.Context, t *testing.T, framework *e2e.Framew
 		return nil, err
 	}
 
-	// When an allocator pod is deleted, its connection can be silently dropped by the load balancer
-	// without a RST or GOAWAY, leaving an in-flight Allocate waiting for headers forever (#4727).
-	// Keepalive pings while an RPC is in flight detect the dead connection and close it, so the call
-	// fails with UNAVAILABLE and gRPCRetryPolicy retries it on a new connection to a live allocator.
-	// PermitWithoutStream is false so healthy idle connections are never pinged, and the allocator's
-	// keepalive enforcement policy (MinTime: 1m) does not send GOAWAY too_many_pings.
 	dialOpts = append(dialOpts, grpc.WithKeepaliveParams(keepalive.ClientParameters{
 		Time:                10 * time.Second,
 		Timeout:             5 * time.Second,
