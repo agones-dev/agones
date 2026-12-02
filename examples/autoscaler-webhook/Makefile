@@ -24,14 +24,14 @@
 #
 
 REPOSITORY ?=
-PROD_REPO ?= us-docker.pkg.dev/agones-images/examples
+PROD_REPO ?= ghcr.io/agones-dev/agones/examples
 MINIKUBE ?= minikube
 MINIKUBE_PROFILE ?= agones
 
 mkfile_path := $(abspath $(lastword $(MAKEFILE_LIST)))
 project_path := $(dir $(mkfile_path))
 root_path := $(realpath $(project_path)/../..)
-version := 0.24
+version := 0.25
 ifeq ($(REPOSITORY),)
 	autoscaler_webhook_tag := autoscaler-webhook:$(version)
 else
@@ -61,14 +61,6 @@ minikube-push:
 	$(MINIKUBE) image load $(autoscaler_webhook_tag) -p $(MINIKUBE_PROFILE)
 	$(MINIKUBE) image tag $(autoscaler_webhook_tag) $(PROD_REPO)/autoscaler-webhook:$(version) -p $(MINIKUBE_PROFILE)
 
-# check if hosted on Google Artifact Registry
-gar-check:
-	gcloud container images describe $(PROD_REPO)/$(autoscaler_webhook_tag)
-
 #output the tag for this image
 echo-image-tag:
 	@echo $(PROD_REPO)/$(autoscaler_webhook_tag)
-
-# build and push the autoscaler-webhook image with specified tag
-cloud-build:
-	cd $(root_path) && gcloud builds submit --config=./examples/autoscaler-webhook/cloudbuild.yaml
