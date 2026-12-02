@@ -24,7 +24,6 @@
 #                 |___/
 
 # test all example images exist on Google Artifact Registry (GAR)
-test-examples-on-gar: example-image-test.autoscaler-webhook
 test-examples-on-gar: example-image-test.cpp-simple
 test-examples-on-gar: example-image-test.nodejs-simple
 test-examples-on-gar: example-image-test.rust-simple
@@ -35,7 +34,6 @@ test-examples-on-gar: example-image-test.supertuxkart
 test-examples-on-gar: example-image-test.simple-game-server
 test-examples-on-gar: example-image-test.custom-controller
 
-push-example-golang-images: example-image-push.autoscaler-webhook
 push-example-golang-images: example-image-push.crd-client
 push-example-golang-images: example-image-push.simple-game-server
 push-example-golang-images: example-image-push.supertuxkart
