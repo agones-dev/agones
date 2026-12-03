@@ -80,6 +80,14 @@ module "gke_autopilot_cluster" {
   releaseChannel = each.value[1]
 }
 
+module "gke_arm64_cluster" {
+  source = "./gke-arm64"
+  project           = var.project
+  kubernetesVersion = "1.36"
+  location          = "us-central1"
+  releaseChannel    = "RAPID"
+}
+
 resource "google_compute_firewall" "udp" {
   name    = "gke-game-server-firewall"
   project = var.project
