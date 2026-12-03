@@ -29,6 +29,8 @@ steps:
   # Run the e2e tests with FeatureGates inverted compared to Stable
   #
   - name: e2e-runner
+    env:
+      - E2E_TEST_ARGS=${_E2E_TEST_ARGS}
     args:
       - ${_FEATURE_WITH_GATE}
       - ${_CLOUD_PRODUCT}
@@ -45,6 +47,8 @@ steps:
   # Run the e2e tests without FeatureGates
   #
   - name: e2e-runner
+    env:
+      - E2E_TEST_ARGS=${_E2E_TEST_ARGS}
     args:
       - ${_FEATURE_WITHOUT_GATE}
       - ${_CLOUD_PRODUCT}
@@ -64,3 +68,6 @@ tags:
 timeout: 5400s  # 1.5h
 queueTtl: 7200s  # 2h // only one set of e2es should be running at once
 logsBucket: gs://agones-build-logs
+
+substitutions:
+  _E2E_TEST_ARGS: ""

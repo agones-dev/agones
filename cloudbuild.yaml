@@ -353,6 +353,18 @@ steps:
           done
         done
 
+        # Submit a separate ARM64 E2E smoke test build.
+        arm64Cluster="arm64-e2e-test-cluster-1-36"
+        arm64Location="us-central1"
+        arm64WithGate="${featureWithGateByVersion[1.36]}"
+        arm64TestArgs="-run='^(TestCreateConnect|TestAllocatorWithSelectors|TestRestAllocatorWithSelectors|TestGameServerShutdown|TestGameServerReserve|TestFleetScaleUpEditAndScaleDown|TestPingHTTP|TestPingUDP)$'"
+
+        { stdbuf -oL -eL gcloud builds submit . --suppress-logs --config=./ci/e2e-test-cloudbuild.yaml \
+          --substitutions="_FEATURE_WITH_GATE=${arm64WithGate},_FEATURE_WITHOUT_GATE=${featureWithoutGate},_CLOUD_PRODUCT=generic,_TEST_CLUSTER_NAME=${arm64Cluster},_TEST_CLUSTER_LOCATION=${arm64Location},_REGISTRY=${_REGISTRY},_PARENT_COMMIT_SHA=${COMMIT_SHA},_PARENT_BUILD_ID=${BUILD_ID},_GS_TEST_IMAGE=${sgs_image},_E2E_TEST_ARGS=${arm64TestArgs}" \
+          |& stdbuf -i0 -oL -eL grep -v " tarball " \
+          |& stdbuf -i0 -oL -eL sed "s/^/arm64-smoke: /"; } &
+        pids+=($!)
+
         # If any of the subprocess exit with nonzero code, exit the main process and kill all subprocesses
         for pid in "${pids[@]}"; do
           if wait -n; then
