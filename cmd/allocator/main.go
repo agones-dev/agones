@@ -166,6 +166,9 @@ func parseEnvFlags() config {
 	runtime.Must(viper.BindEnv(maxListItemsFlag))
 	runtime.Must(viper.BindEnv(readinessShutdownDuration))
 	runtime.Must(viper.BindEnv(httpUnallocatedStatusCode))
+	runtime.Must(viper.BindEnv(processorGRPCAddress))
+	runtime.Must(viper.BindEnv(processorGRPCPort))
+	runtime.Must(viper.BindEnv(processorMaxBatchSize))
 	runtime.Must(viper.BindPFlags(pflag.CommandLine))
 	runtime.Must(runtime.FeaturesBindEnv())
 
@@ -793,7 +796,7 @@ func (h *serviceHandler) Allocate(ctx context.Context, in *pb.AllocationRequest)
 			kind := allocationv1.SchemeGroupVersion.WithKind("GameServerAllocation").GroupKind()
 			statusErr := k8serrors.NewInvalid(kind, gsa.Name, errs)
 			s := &statusErr.ErrStatus
-			return nil, status.Error(codes.Code(s.Code), s.Message)
+			return nil, status.Error(processor.GRPCCodeFromHTTPStatus(int(s.Code)), s.Message)
 		}
 
 		resp, err := h.processorClient.Allocate(ctx, in)
@@ -812,7 +815,7 @@ func (h *serviceHandler) Allocate(ctx context.Context, in *pb.AllocationRequest)
 	}
 
 	if s, ok := resultObj.(*metav1.Status); ok {
-		return nil, status.Errorf(codes.Code(s.Code), s.Message, resultObj)
+		return nil, status.Errorf(codes.Code(s.Code), s.Message, resultObj) //nolint:gosec // G115: s.Code is an HTTP status, never negative.
 	}
 
 	allocatedGsa, ok := resultObj.(*allocationv1.GameServerAllocation)

@@ -221,7 +221,7 @@ func TestComputeReconciliationAction(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.desc, func(t *testing.T) {
 			toAdd, toDelete, isPartial := computeReconciliationAction(apis.Distributed, tc.list, map[string]gameservers.NodeCount{},
-				tc.targetReplicaCount, maxTestCreationsPerBatch, maxTestDeletionsPerBatch, maxTestPendingPerBatch, tc.priorities)
+				tc.targetReplicaCount, maxTestCreationsPerBatch, maxTestDeletionsPerBatch, maxTestPendingPerBatch, tc.priorities, 0, time.Now())
 
 			assert.Equal(t, tc.wantNumServersToAdd, toAdd, "# of GameServers to add")
 			assert.Len(t, toDelete, tc.wantNumServersToDelete, "# of GameServers to delete")
@@ -239,7 +239,7 @@ func TestComputeReconciliationAction(t *testing.T) {
 
 		counts := map[string]gameservers.NodeCount{"node1": {Ready: 1}, "node3": {Ready: 2}}
 		toAdd, toDelete, isPartial := computeReconciliationAction(apis.Packed, list, counts, 2,
-			1000, 1000, 1000, nil)
+			1000, 1000, 1000, nil, 0, time.Now())
 
 		assert.Empty(t, toAdd)
 		assert.False(t, isPartial, "shouldn't be partial")
@@ -264,7 +264,7 @@ func TestComputeReconciliationAction(t *testing.T) {
 		}
 
 		toAdd, toDelete, isPartial := computeReconciliationAction(apis.Distributed, list, map[string]gameservers.NodeCount{},
-			2, 1000, 1000, 1000, nil)
+			2, 1000, 1000, 1000, nil, 0, time.Now())
 
 		assert.Empty(t, toAdd)
 		assert.False(t, isPartial, "shouldn't be partial")
@@ -861,7 +861,7 @@ func TestControllerSyncUnhealthyGameServers(t *testing.T) {
 		defer cancel()
 
 		err := c.deleteGameServers(ctx, gsSet, []*agonesv1.GameServer{gs1, gs2, gs3})
-		assert.NoError(t, err)
+		require.NoError(t, err)
 
 		assert.Equal(t, 3, updatedCount, "Updates should have occurred")
 	})
@@ -910,7 +910,7 @@ func TestSyncMoreGameServers(t *testing.T) {
 		defer cancel()
 
 		err := c.addMoreGameServers(ctx, gsSet, expected)
-		assert.NoError(t, err)
+		require.NoError(t, err)
 		assert.Equal(t, expected, count)
 		agtesting.AssertEventContains(t, m.FakeRecorder.Events, "SuccessfulCreate")
 	})
@@ -959,7 +959,7 @@ func TestControllerSyncGameServerSetStatus(t *testing.T) {
 
 		list := []*agonesv1.GameServer{{Status: agonesv1.GameServerStatus{State: agonesv1.GameServerStateReady}}}
 		err := c.syncGameServerSetStatus(context.Background(), gsSet, list)
-		assert.NoError(t, err)
+		require.NoError(t, err)
 		assert.True(t, updated)
 	})
 
@@ -991,7 +991,7 @@ func TestControllerSyncGameServerSetStatus(t *testing.T) {
 			{Status: agonesv1.GameServerStatus{State: agonesv1.GameServerStateAllocated}},
 		}
 		err := c.syncGameServerSetStatus(context.Background(), gsSet, list)
-		assert.NoError(t, err)
+		require.NoError(t, err)
 		assert.True(t, updated)
 	})
 }

@@ -38,6 +38,7 @@ import (
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	allocationv1 "agones.dev/agones/pkg/apis/allocation/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"agones.dev/agones/pkg/util/runtime"
 	helper "agones.dev/agones/test/e2e/allochelper"
 	e2e "agones.dev/agones/test/e2e/framework"
@@ -89,14 +90,14 @@ func TestAutoscalerBasicFunctions(t *testing.T) {
 
 	// patch the autoscaler to increase MinReplicas and watch the fleet scale up
 	fas, err = patchFleetAutoscaler(ctx, fas, intstr.FromInt32(bufferSize), bufferSize+2, fas.Spec.Policy.Buffer.MaxReplicas)
-	assert.NoError(t, err, "could not patch fleetautoscaler")
+	require.NoError(t, err, "could not patch fleetautoscaler")
 
 	// min replicas is now higher than buffer size, will scale to that level
 	framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(fas.Spec.Policy.Buffer.MinReplicas))
 
 	// patch the autoscaler to remove MinReplicas and watch the fleet scale down to bufferSize
 	fas, err = patchFleetAutoscaler(ctx, fas, intstr.FromInt32(bufferSize), 0, fas.Spec.Policy.Buffer.MaxReplicas)
-	assert.NoError(t, err, "could not patch fleetautoscaler")
+	require.NoError(t, err, "could not patch fleetautoscaler")
 
 	bufferSize = int32(fas.Spec.Policy.Buffer.BufferSize.IntValue())
 	framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(bufferSize))
@@ -418,7 +419,7 @@ func TestAutoscalerWebhook(t *testing.T) {
 	fas.Spec.Policy.Type = autoscalingv1.WebhookPolicyType
 	fas.Spec.Policy.Buffer = nil
 	path := "scale"
-	fas.Spec.Policy.Webhook = &autoscalingv1.URLConfiguration{
+	fas.Spec.Policy.Webhook = &pluginsv1.URLConfiguration{
 		Service: &admregv1.ServiceReference{
 			Name:      svc.ObjectMeta.Name,
 			Namespace: framework.Namespace,
@@ -490,7 +491,7 @@ func TestAutoscalerWebhook(t *testing.T) {
 		}
 		return found, nil
 	})
-	assert.NoError(t, err, "Received unexpected error")
+	require.NoError(t, err, "Received unexpected error")
 	assert.True(t, found, "Expected error was not received")
 }
 
@@ -556,7 +557,7 @@ func TestFleetAutoscalerTLSWebhook(t *testing.T) {
 		_, err := framework.KubeClient.CoreV1().Services(defaultNS).Get(ctx, svc.ObjectMeta.Name, metav1.GetOptions{})
 		return k8serrors.IsNotFound(err), nil
 	})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	svc, err = framework.KubeClient.CoreV1().Services(defaultNS).Create(ctx, svc.DeepCopy(), metav1.CreateOptions{})
 	if assert.NoError(t, err) {
@@ -584,7 +585,7 @@ func TestFleetAutoscalerTLSWebhook(t *testing.T) {
 	fas.Spec.Policy.Buffer = nil
 	path := "scale"
 
-	fas.Spec.Policy.Webhook = &autoscalingv1.URLConfiguration{
+	fas.Spec.Policy.Webhook = &pluginsv1.URLConfiguration{
 		Service: &admregv1.ServiceReference{
 			Name:      svc.ObjectMeta.Name,
 			Namespace: defaultNS,
@@ -656,7 +657,7 @@ func TestAutoscalerWebhookWithMetadata(t *testing.T) {
 	fas.Spec.Policy.Type = autoscalingv1.WebhookPolicyType
 	fas.Spec.Policy.Buffer = nil
 	path := "scale"
-	fas.Spec.Policy.Webhook = &autoscalingv1.URLConfiguration{
+	fas.Spec.Policy.Webhook = &pluginsv1.URLConfiguration{
 		Service: &admregv1.ServiceReference{
 			Name:      svc.ObjectMeta.Name,
 			Namespace: framework.Namespace,
@@ -705,7 +706,7 @@ func defaultAutoscalerWebhook(namespace string, fixedReplicasEnabled string) (*c
 			Containers: []corev1.Container{
 				{
 					Name:            "webhook",
-					Image:           framework.ExampleImage("autoscaler-webhook", "0.23"),
+					Image:           framework.ExampleImage("autoscaler-webhook", "0.25"),
 					ImagePullPolicy: corev1.PullIfNotPresent,
 					Ports: []corev1.ContainerPort{{
 						ContainerPort: 8000,
@@ -999,7 +1000,7 @@ func TestCounterAutoscaler(t *testing.T) {
 				assert.Error(t, err)
 				return
 			}
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(testCase.wantReplicas))
 			fleetautoscalers.Delete(ctx, fas.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
@@ -1081,7 +1082,7 @@ func TestCounterAutoscalerWithNoReplicas(t *testing.T) {
 				assert.Error(t, err)
 				return
 			}
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(testCase.wantReplicas))
 			fleetautoscalers.Delete(ctx, fas.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
@@ -1181,7 +1182,7 @@ func TestCounterAutoscalerAllocated(t *testing.T) {
 			}
 
 			fas, err := fleetautoscalers.Create(ctx, counterFas, metav1.CreateOptions{})
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			defer fleetautoscalers.Delete(ctx, fas.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
 
 			framework.AssertFleetCondition(t, flt, func(_ *logrus.Entry, fleet *agonesv1.Fleet) bool {
@@ -1329,7 +1330,7 @@ func TestCounterAutoscalerAllocatedMultipleNamespaces(t *testing.T) {
 			}
 
 			fasA, err := fleetautoscalers.FleetAutoscalers(namespaceA).Create(ctx, counterFasA, metav1.CreateOptions{})
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			defer fleetautoscalers.FleetAutoscalers(namespaceA).Delete(ctx, fasA.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
 
 			counterFasB := &autoscalingv1.FleetAutoscaler{
@@ -1350,7 +1351,7 @@ func TestCounterAutoscalerAllocatedMultipleNamespaces(t *testing.T) {
 			}
 
 			fasB, err := fleetautoscalers.FleetAutoscalers(namespaceB).Create(ctx, counterFasB, metav1.CreateOptions{})
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			defer fleetautoscalers.FleetAutoscalers(namespaceB).Delete(ctx, fasB.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
 
 			// Ensure there is no warning / error on creation, ensure the currentReplicas > 0  for A and B
@@ -1543,7 +1544,7 @@ func TestListAutoscaler(t *testing.T) {
 				assert.Error(t, err)
 				return
 			}
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(testCase.wantReplicas))
 			fleetautoscalers.Delete(ctx, fas.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
@@ -1625,7 +1626,7 @@ func TestListAutoscalerWithNoReplicas(t *testing.T) {
 				assert.Error(t, err)
 				return
 			}
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(testCase.wantReplicas))
 			fleetautoscalers.Delete(ctx, fas.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
@@ -1743,7 +1744,7 @@ func TestListAutoscalerAllocated(t *testing.T) {
 			}
 
 			fas, err := fleetautoscalers.Create(ctx, listFas, metav1.CreateOptions{})
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			defer fleetautoscalers.Delete(ctx, fas.ObjectMeta.Name, metav1.DeleteOptions{}) //nolint:errcheck
 
 			framework.AssertFleetCondition(t, flt, func(_ *logrus.Entry, fleet *agonesv1.Fleet) bool {
@@ -1935,7 +1936,7 @@ func TestChainAutoscaler(t *testing.T) {
 	// 1st Schedule Inactive, 2nd Schedule Active - 30 seconds (Fallthrough)
 	chainAutoscaler := defaultAutoscalerChain(t, flt)
 	fas, err := fleetautoscalers.Create(ctx, chainAutoscaler, metav1.CreateOptions{})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Verify only the second schedule ran
 	framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(4))
@@ -1965,7 +1966,7 @@ func TestChainAutoscaler(t *testing.T) {
 	chainAutoscaler.Spec.Policy.Chain[1].Schedule.ActivePeriod.Duration = "5m"
 
 	fas, err = fleetautoscalers.Create(ctx, chainAutoscaler, metav1.CreateOptions{})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	// Verify the first schedule has been applied
 	framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(10))
@@ -2146,11 +2147,11 @@ func TestWasmAutoScaler(t *testing.T) {
 					FleetName: flt.ObjectMeta.Name,
 					Policy: autoscalingv1.FleetAutoscalerPolicy{
 						Type: autoscalingv1.WasmPolicyType,
-						Wasm: &autoscalingv1.WasmPolicy{
+						Wasm: &pluginsv1.WasmPolicy{
 							Function: "scale",
 							Config:   make(map[string]string),
-							From: autoscalingv1.WasmFrom{
-								URL: &autoscalingv1.URLConfiguration{
+							From: pluginsv1.WasmFrom{
+								URL: &pluginsv1.URLConfiguration{
 									Service: &admregv1.ServiceReference{
 										Namespace: framework.Namespace,
 										Name:      service.ObjectMeta.Name,

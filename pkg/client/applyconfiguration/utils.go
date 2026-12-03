@@ -22,10 +22,12 @@ import (
 	v1 "agones.dev/agones/pkg/apis/agones/v1"
 	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
 	multiclusterv1 "agones.dev/agones/pkg/apis/multicluster/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	agonesv1 "agones.dev/agones/pkg/client/applyconfiguration/agones/v1"
 	applyconfigurationautoscalingv1 "agones.dev/agones/pkg/client/applyconfiguration/autoscaling/v1"
 	internal "agones.dev/agones/pkg/client/applyconfiguration/internal"
 	applyconfigurationmulticlusterv1 "agones.dev/agones/pkg/client/applyconfiguration/multicluster/v1"
+	applyconfigurationpluginsv1 "agones.dev/agones/pkg/client/applyconfiguration/plugins/v1"
 	runtime "k8s.io/apimachinery/pkg/runtime"
 	schema "k8s.io/apimachinery/pkg/runtime/schema"
 	managedfields "k8s.io/apimachinery/pkg/util/managedfields"
@@ -40,8 +42,6 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &agonesv1.AggregatedCounterStatusApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("AggregatedListStatus"):
 		return &agonesv1.AggregatedListStatusApplyConfiguration{}
-	case v1.SchemeGroupVersion.WithKind("AggregatedPlayerStatus"):
-		return &agonesv1.AggregatedPlayerStatusApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("AllocationOverflow"):
 		return &agonesv1.AllocationOverflowApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("CounterStatus"):
@@ -76,10 +76,6 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &agonesv1.HealthApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("ListStatus"):
 		return &agonesv1.ListStatusApplyConfiguration{}
-	case v1.SchemeGroupVersion.WithKind("PlayersSpec"):
-		return &agonesv1.PlayersSpecApplyConfiguration{}
-	case v1.SchemeGroupVersion.WithKind("PlayerStatus"):
-		return &agonesv1.PlayerStatusApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("Priority"):
 		return &agonesv1.PriorityApplyConfiguration{}
 	case v1.SchemeGroupVersion.WithKind("SdkServer"):
@@ -112,12 +108,6 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &applyconfigurationautoscalingv1.ListPolicyApplyConfiguration{}
 	case autoscalingv1.SchemeGroupVersion.WithKind("SchedulePolicy"):
 		return &applyconfigurationautoscalingv1.SchedulePolicyApplyConfiguration{}
-	case autoscalingv1.SchemeGroupVersion.WithKind("URLConfiguration"):
-		return &applyconfigurationautoscalingv1.URLConfigurationApplyConfiguration{}
-	case autoscalingv1.SchemeGroupVersion.WithKind("WasmFrom"):
-		return &applyconfigurationautoscalingv1.WasmFromApplyConfiguration{}
-	case autoscalingv1.SchemeGroupVersion.WithKind("WasmPolicy"):
-		return &applyconfigurationautoscalingv1.WasmPolicyApplyConfiguration{}
 
 		// Group=multicluster.agones.dev, Version=v1
 	case multiclusterv1.SchemeGroupVersion.WithKind("ClusterConnectionInfo"):
@@ -126,6 +116,14 @@ func ForKind(kind schema.GroupVersionKind) interface{} {
 		return &applyconfigurationmulticlusterv1.GameServerAllocationPolicyApplyConfiguration{}
 	case multiclusterv1.SchemeGroupVersion.WithKind("GameServerAllocationPolicySpec"):
 		return &applyconfigurationmulticlusterv1.GameServerAllocationPolicySpecApplyConfiguration{}
+
+		// Group=plugins.agones.dev, Version=v1
+	case pluginsv1.SchemeGroupVersion.WithKind("URLConfiguration"):
+		return &applyconfigurationpluginsv1.URLConfigurationApplyConfiguration{}
+	case pluginsv1.SchemeGroupVersion.WithKind("WasmFrom"):
+		return &applyconfigurationpluginsv1.WasmFromApplyConfiguration{}
+	case pluginsv1.SchemeGroupVersion.WithKind("WasmPolicy"):
+		return &applyconfigurationpluginsv1.WasmPolicyApplyConfiguration{}
 
 	}
 	return nil

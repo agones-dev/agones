@@ -112,14 +112,8 @@ func main() {
 		log.Fatalf("Could not set annotation: %s", err)
 	}
 
-	if runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		testPlayerTracking(sdk)
-	}
-
-	if runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		testCounts(sdk)
-		testLists(sdk)
-	}
+	testCounts(sdk)
+	testLists(sdk)
 
 	log.Printf("Waiting %d seconds before shutting down game server", shutdownDelaySec)
 	time.Sleep(time.Duration(shutdownDelaySec) * time.Second)
@@ -133,85 +127,39 @@ func main() {
 	time.Sleep(time.Duration(gracefulTerminationDelaySec) * time.Second)
 }
 
-func testPlayerTracking(sdk *goSdk.SDK) {
-	capacity := int64(10)
-	if err := sdk.Alpha().SetPlayerCapacity(capacity); err != nil {
-		log.Fatalf("Error setting player capacity: %s", err)
-	}
-
-	c, err := sdk.Alpha().GetPlayerCapacity()
-	if err != nil {
-		log.Fatalf("Error getting player capacity: %s", err)
-	}
-	if c != capacity {
-		log.Fatalf("Player Capacity should be %d, but is %d", capacity, c)
-	}
-
-	playerID := "1234"
-	if ok, err := sdk.Alpha().PlayerConnect(playerID); err != nil {
-		log.Fatalf("Error registering player as connected: %s", err)
-	} else if !ok {
-		log.Fatalf("PlayerConnect returned false")
-	}
-
-	if ok, err := sdk.Alpha().IsPlayerConnected(playerID); err != nil {
-		log.Fatalf("Error checking if player is connected: %s", err)
-	} else if !ok {
-		log.Fatalf("IsPlayerConnected returned false")
-	}
-
-	if list, err := sdk.Alpha().GetConnectedPlayers(); err != nil {
-		log.Fatalf("Error getting connected player: %s", err)
-	} else if len(list) == 0 {
-		log.Fatalf("No connected players returned")
-	}
-
-	if ok, err := sdk.Alpha().PlayerDisconnect(playerID); err != nil {
-		log.Fatalf("Error registering player as disconnected: %s", err)
-	} else if !ok {
-		log.Fatalf("PlayerDisconnect returned false")
-	}
-
-	if c, err = sdk.Alpha().GetPlayerCount(); err != nil {
-		log.Fatalf("Error retrieving player count: %s", err)
-	} else if c != int64(0) {
-		log.Fatalf("Player Count should be 0, but is %d", c)
-	}
-}
-
 func testCounts(sdk *goSdk.SDK) {
 	// LocalSDKServer starting "rooms": {Count: 1, Capacity: 10}
 	counter := "rooms"
-	count, err := sdk.Beta().GetCounterCount(counter)
+	count, err := sdk.GetCounterCount(counter)
 	if err != nil {
 		log.Fatalf("Error getting Counter count: %s", err)
 	} else if count != int64(1) {
 		log.Fatalf("Counter count should be 1, but is %d", count)
 	}
 
-	err = sdk.Beta().IncrementCounter(counter, 9)
+	err = sdk.IncrementCounter(counter, 9)
 	if err != nil {
 		log.Fatalf("Error incrementing Counter: %s", err)
 	}
 
-	err = sdk.Beta().DecrementCounter(counter, 10)
+	err = sdk.DecrementCounter(counter, 10)
 	if err != nil {
 		log.Fatalf("Error decrementing Counter: %s", err)
 	}
 
-	err = sdk.Beta().SetCounterCount(counter, 10)
+	err = sdk.SetCounterCount(counter, 10)
 	if err != nil {
 		log.Fatalf("Error setting Counter count: %s", err)
 	}
 
-	capacity, err := sdk.Beta().GetCounterCapacity(counter)
+	capacity, err := sdk.GetCounterCapacity(counter)
 	if err != nil {
 		log.Fatalf("Error getting Counter capacity: %s", err)
 	} else if capacity != int64(10) {
 		log.Fatalf("Counter capacity should be 10, but is %d", capacity)
 	}
 
-	err = sdk.Beta().SetCounterCapacity(counter, 1)
+	err = sdk.SetCounterCapacity(counter, 1)
 	if err != nil {
 		log.Fatalf("Error setting Counter capacity: %s", err)
 	}
@@ -222,43 +170,43 @@ func testLists(sdk *goSdk.SDK) {
 	list := "players"
 	vals := []string{"test0", "test1", "test2"}
 
-	contains, err := sdk.Beta().ListContains(list, "test1")
+	contains, err := sdk.ListContains(list, "test1")
 	if !contains {
 		log.Fatalf("List should contain value \"test1\" err: %s", err)
 	}
 
-	length, err := sdk.Beta().GetListLength(list)
+	length, err := sdk.GetListLength(list)
 	if err != nil {
 		log.Fatalf("Error getting List length: %s", err)
 	} else if int64(length) != 3 {
 		log.Fatalf("List length should be 3, but is %d", length)
 	}
 
-	values, err := sdk.Beta().GetListValues(list)
+	values, err := sdk.GetListValues(list)
 	if err != nil {
 		log.Fatalf("Error getting List values: %s", err)
 	} else if !cmp.Equal(vals, values) {
 		log.Fatalf("List values should be %v, but is %v", vals, values)
 	}
 
-	err = sdk.Beta().AppendListValue(list, "test3")
+	err = sdk.AppendListValue(list, "test3")
 	if err != nil {
 		log.Fatalf("Unable to append value \"test3\" err: %s", err)
 	}
 
-	err = sdk.Beta().DeleteListValue(list, "test2")
+	err = sdk.DeleteListValue(list, "test2")
 	if err != nil {
 		log.Fatalf("Unable to delete value \"test2\" err: %s", err)
 	}
 
-	capacity, err := sdk.Beta().GetListCapacity(list)
+	capacity, err := sdk.GetListCapacity(list)
 	if err != nil {
 		log.Fatalf("Error getting List capacity: %s", err)
 	} else if capacity != int64(100) {
 		log.Fatalf("List capacity should be 100, but is %d", capacity)
 	}
 
-	err = sdk.Beta().SetListCapacity(list, 2)
+	err = sdk.SetListCapacity(list, 2)
 	if err != nil {
 		log.Fatalf("Error setting List capacity: %s", err)
 	}

@@ -32,7 +32,6 @@ import (
 	"github.com/mennanov/fmutils"
 	"github.com/sirupsen/logrus"
 	corev1 "k8s.io/api/core/v1"
-	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -54,7 +53,6 @@ import (
 	"agones.dev/agones/pkg/gameserverallocations"
 	"agones.dev/agones/pkg/sdk"
 	"agones.dev/agones/pkg/sdk/alpha"
-	"agones.dev/agones/pkg/sdk/beta"
 	"agones.dev/agones/pkg/util/errors"
 	"agones.dev/agones/pkg/util/logfields"
 	"agones.dev/agones/pkg/util/runtime"
@@ -65,14 +63,11 @@ import (
 type Operation string
 
 const (
-	updateState            Operation     = "updateState"
-	updateLabel            Operation     = "updateLabel"
-	updateAnnotation       Operation     = "updateAnnotation"
-	updatePlayerCapacity   Operation     = "updatePlayerCapacity"
-	updateConnectedPlayers Operation     = "updateConnectedPlayers"
-	updateCounters         Operation     = "updateCounters"
-	updateLists            Operation     = "updateLists"
-	updatePeriod           time.Duration = time.Second
+	updateState      Operation = "updateState"
+	updateLabel      Operation = "updateLabel"
+	updateAnnotation Operation = "updateAnnotation"
+	updateCounters   Operation = "updateCounters"
+	updateLists      Operation = "updateLists"
 )
 
 // readHeaderTimeout bounds how long a client may take to send its request
@@ -80,9 +75,8 @@ const (
 const readHeaderTimeout = 60 * time.Second
 
 var (
-	_ sdk.SDKServer   = &SDKServer{}
 	_ alpha.SDKServer = &SDKServer{}
-	_ beta.SDKServer  = &SDKServer{}
+	_ sdk.SDKServer   = &SDKServer{}
 )
 
 type counterUpdateRequest struct {
@@ -140,8 +134,6 @@ type SDKServer struct {
 	gsWaitForSync       sync.WaitGroup
 	reserveTimer        *time.Timer
 	gsReserveDuration   *time.Duration
-	gsPlayerCapacity    int64
-	gsConnectedPlayers  []string
 	gsCounterUpdates    map[string]counterUpdateRequest
 	gsListUpdates       map[string]listUpdateRequest
 	gsCopy              *agonesv1.GameServer
@@ -183,7 +175,6 @@ func NewSDKServer(gameServerName, namespace string, kubeClient kubernetes.Interf
 		gsAnnotations:      map[string]string{},
 		gsUpdateMutex:      sync.RWMutex{},
 		gsWaitForSync:      sync.WaitGroup{},
-		gsConnectedPlayers: []string{},
 		gsStateChannel:     make(chan agonesv1.GameServerState, 2),
 		gsCounterUpdates:   map[string]counterUpdateRequest{},
 		gsListUpdates:      map[string]listUpdateRequest{},
@@ -270,16 +261,6 @@ func (s *SDKServer) Run(ctx context.Context) error {
 		s.gsUpdateMutex.Unlock()
 	}
 
-	// populate player tracking values
-	if runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		s.gsUpdateMutex.Lock()
-		if gs.Status.Players != nil {
-			s.gsPlayerCapacity = gs.Status.Players.Capacity
-			s.gsConnectedPlayers = gs.Status.Players.IDs
-		}
-		s.gsUpdateMutex.Unlock()
-	}
-
 	// then start the http endpoints
 	s.logger.Debug("Starting SDKServer http health check...")
 	go func() {
@@ -343,10 +324,6 @@ func (s *SDKServer) syncGameServer(ctx context.Context, key string) error {
 		return s.updateLabels(ctx)
 	case updateAnnotation:
 		return s.updateAnnotations(ctx)
-	case updatePlayerCapacity:
-		return s.updatePlayerCapacity(ctx)
-	case updateConnectedPlayers:
-		return s.updateConnectedPlayers(ctx)
 	case updateCounters:
 		return s.updateCounter(ctx)
 	case updateLists:
@@ -394,7 +371,11 @@ func (s *SDKServer) updateState(ctx context.Context) error {
 
 	s.gsUpdateMutex.RLock()
 	gsCopy := gs.DeepCopy()
-	gsCopy.Status.State = s.gsState
+	if s.gsState == agonesv1.GameServerStateUnhealthy {
+		gsCopy.MarkUnhealthy(s.clock.Now())
+	} else {
+		gsCopy.Status.State = s.gsState
+	}
 
 	// If we are setting the Reserved status, check for the duration, and set that too.
 	if gsCopy.Status.State == agonesv1.GameServerStateReserved && s.gsReserveDuration != nil {
@@ -719,141 +700,10 @@ func (s *SDKServer) stopReserveTimer() {
 	s.gsReserveDuration = nil
 }
 
-// PlayerConnect should be called when a player connects.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) PlayerConnect(_ context.Context, id *alpha.PlayerID) (*alpha.Bool, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return &alpha.Bool{Bool: false}, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.logger.WithField("playerID", id.GetPlayerID()).Debug("Player Connected")
-
-	s.gsUpdateMutex.Lock()
-	defer s.gsUpdateMutex.Unlock()
-
-	// the player is already connected, return false.
-	if slices.Contains(s.gsConnectedPlayers, id.GetPlayerID()) {
-		return &alpha.Bool{Bool: false}, nil
-	}
-
-	if int64(len(s.gsConnectedPlayers)) >= s.gsPlayerCapacity {
-		return &alpha.Bool{Bool: false}, s.errs.New("players are already at capacity")
-	}
-
-	// let's retain the original order, as it should be a smaller patch on data change
-	s.gsConnectedPlayers = append(s.gsConnectedPlayers, id.GetPlayerID())
-	s.workerqueue.EnqueueAfter(cache.ExplicitKey(string(updateConnectedPlayers)), updatePeriod)
-
-	return &alpha.Bool{Bool: true}, nil
-}
-
-// PlayerDisconnect should be called when a player disconnects.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) PlayerDisconnect(_ context.Context, id *alpha.PlayerID) (*alpha.Bool, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return &alpha.Bool{Bool: false}, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.logger.WithField("playerID", id.GetPlayerID()).Debug("Player Disconnected")
-
-	s.gsUpdateMutex.Lock()
-	defer s.gsUpdateMutex.Unlock()
-
-	found := -1
-	for i, playerID := range s.gsConnectedPlayers {
-		if playerID == id.GetPlayerID() {
-			found = i
-			break
-		}
-	}
-	if found == -1 {
-		return &alpha.Bool{Bool: false}, nil
-	}
-
-	// let's retain the original order, as it should be a smaller patch on data change
-	s.gsConnectedPlayers = append(s.gsConnectedPlayers[:found], s.gsConnectedPlayers[found+1:]...)
-	s.workerqueue.EnqueueAfter(cache.ExplicitKey(string(updateConnectedPlayers)), updatePeriod)
-
-	return &alpha.Bool{Bool: true}, nil
-}
-
-// IsPlayerConnected returns if the playerID is currently connected to the GameServer.
-// This is always accurate, even if the value hasn’t been updated to the GameServer status yet.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) IsPlayerConnected(_ context.Context, id *alpha.PlayerID) (*alpha.Bool, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return &alpha.Bool{Bool: false}, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.gsUpdateMutex.RLock()
-	defer s.gsUpdateMutex.RUnlock()
-
-	result := &alpha.Bool{Bool: false}
-
-	if slices.Contains(s.gsConnectedPlayers, id.GetPlayerID()) {
-		result.Bool = true
-	}
-
-	return result, nil
-}
-
-// GetConnectedPlayers returns the list of the currently connected player ids.
-// This is always accurate, even if the value hasn’t been updated to the GameServer status yet.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) GetConnectedPlayers(_ context.Context, _ *alpha.Empty) (*alpha.PlayerIDList, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.gsUpdateMutex.RLock()
-	defer s.gsUpdateMutex.RUnlock()
-
-	return &alpha.PlayerIDList{List: s.gsConnectedPlayers}, nil
-}
-
-// GetPlayerCount returns the current player count.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) GetPlayerCount(_ context.Context, _ *alpha.Empty) (*alpha.Count, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.gsUpdateMutex.RLock()
-	defer s.gsUpdateMutex.RUnlock()
-	return &alpha.Count{Count: int64(len(s.gsConnectedPlayers))}, nil
-}
-
-// SetPlayerCapacity to change the game server's player capacity.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) SetPlayerCapacity(_ context.Context, count *alpha.Count) (*alpha.Empty, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.gsUpdateMutex.Lock()
-	s.gsPlayerCapacity = count.GetCount()
-	s.gsUpdateMutex.Unlock()
-	s.workerqueue.Enqueue(cache.ExplicitKey(string(updatePlayerCapacity)))
-
-	return &alpha.Empty{}, nil
-}
-
-// GetPlayerCapacity returns the current player capacity, as set by SDK.SetPlayerCapacity()
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (s *SDKServer) GetPlayerCapacity(_ context.Context, _ *alpha.Empty) (*alpha.Count, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.gsUpdateMutex.RLock()
-	defer s.gsUpdateMutex.RUnlock()
-	return &alpha.Count{Count: s.gsPlayerCapacity}, nil
-}
-
 // GetCounter returns a Counter. Returns error if the counter does not exist.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (s *SDKServer) GetCounter(_ context.Context, in *beta.GetCounterRequest) (*beta.Counter, error) {
+func (s *SDKServer) GetCounter(_ context.Context, in *sdk.GetCounterRequest) (*sdk.Counter, error) {
 	s.logger.WithField("name", in.GetName()).Debug("Getting Counter")
 
 	gs, err := s.gameServer()
@@ -869,7 +719,7 @@ func (s *SDKServer) GetCounter(_ context.Context, in *beta.GetCounterRequest) (*
 		return nil, s.errs.Errorf("counter not found: %s", in.GetName())
 	}
 	s.logger.WithField("Get Counter", counter).Debugf("Got Counter %s", in.GetName())
-	protoCounter := &beta.Counter{Name: in.GetName(), Count: counter.Count, Capacity: counter.Capacity}
+	protoCounter := &sdk.Counter{Name: in.GetName(), Count: counter.Count, Capacity: counter.Capacity}
 	// If there are batched changes that have not yet been applied, apply them to the Counter.
 	// This does NOT validate batched the changes.
 	if counterUpdate, ok := s.gsCounterUpdates[in.GetName()]; ok {
@@ -900,7 +750,7 @@ func (s *SDKServer) GetCounter(_ context.Context, in *beta.GetCounterRequest) (*
 // Returns error if the Count is out of range [0,Capacity].
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (s *SDKServer) UpdateCounter(_ context.Context, in *beta.UpdateCounterRequest) (*beta.Counter, error) {
+func (s *SDKServer) UpdateCounter(_ context.Context, in *sdk.UpdateCounterRequest) (*sdk.Counter, error) {
 	if in.GetCounterUpdateRequest() == nil {
 		return nil, s.errs.Errorf("invalid argument. CounterUpdateRequest: %v cannot be nil", in.GetCounterUpdateRequest())
 	}
@@ -982,7 +832,7 @@ func (s *SDKServer) UpdateCounter(_ context.Context, in *beta.UpdateCounterReque
 }
 
 // projectCounterState calculates the final expected Counter state after applying batched updates.
-func projectCounterState(name string, batchCounter counterUpdateRequest) *beta.Counter {
+func projectCounterState(name string, batchCounter counterUpdateRequest) *sdk.Counter {
 	currentCapacity := batchCounter.counter.Capacity
 	if batchCounter.capacitySet != nil {
 		currentCapacity = *batchCounter.capacitySet
@@ -998,7 +848,7 @@ func projectCounterState(name string, batchCounter counterUpdateRequest) *beta.C
 	if currentCount > currentCapacity {
 		currentCount = currentCapacity
 	}
-	return &beta.Counter{
+	return &sdk.Counter{
 		Name:     name,
 		Count:    currentCount,
 		Capacity: currentCapacity,
@@ -1070,7 +920,7 @@ func (s *SDKServer) updateCounter(ctx context.Context) error {
 // GetList returns a List. Returns not found if the List does not exist.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (s *SDKServer) GetList(_ context.Context, in *beta.GetListRequest) (*beta.List, error) {
+func (s *SDKServer) GetList(_ context.Context, in *sdk.GetListRequest) (*sdk.List, error) {
 	if in == nil {
 		return nil, s.errs.Errorf("GetListRequest cannot be nil")
 	}
@@ -1090,7 +940,7 @@ func (s *SDKServer) GetList(_ context.Context, in *beta.GetListRequest) (*beta.L
 	}
 
 	s.logger.WithField("Get List", list).Debugf("Got List %s", in.GetName())
-	protoList := beta.List{Name: in.GetName(), Values: list.Values, Capacity: list.Capacity}
+	protoList := sdk.List{Name: in.GetName(), Values: list.Values, Capacity: list.Capacity}
 	// If there are batched changes that have not yet been applied, apply them to the List.
 	// This does NOT validate batched the changes, and does NOT modify the List.
 	if listUpdate, ok := s.gsListUpdates[in.GetName()]; ok {
@@ -1119,7 +969,7 @@ func (s *SDKServer) GetList(_ context.Context, in *beta.GetListRequest) (*beta.L
 // Returns error if the List update capacity is out of range [0,listMaxCapacity].
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (s *SDKServer) UpdateList(ctx context.Context, in *beta.UpdateListRequest) (*beta.List, error) {
+func (s *SDKServer) UpdateList(ctx context.Context, in *sdk.UpdateListRequest) (*sdk.List, error) {
 	if in == nil {
 		return nil, s.errs.Errorf("UpdateListRequest cannot be nil")
 	}
@@ -1134,7 +984,7 @@ func (s *SDKServer) UpdateList(ctx context.Context, in *beta.UpdateListRequest) 
 		return nil, s.errs.Errorf("out of range. Capacity must be within range [0,%d]. Found Capacity: %d", s.listMaxCapacity, in.GetList().GetCapacity())
 	}
 
-	list, err := s.GetList(ctx, &beta.GetListRequest{Name: in.GetList().GetName()})
+	list, err := s.GetList(ctx, &sdk.GetListRequest{Name: in.GetList().GetName()})
 	if err != nil {
 
 		return nil, s.errs.Errorf("not found. %s List not found", in.GetList().GetName())
@@ -1194,7 +1044,7 @@ func (s *SDKServer) UpdateList(ctx context.Context, in *beta.UpdateListRequest) 
 	// Queue up the Update for later batch processing by updateLists.
 	s.gsListUpdates[list.GetName()] = batchList
 	s.workerqueue.Enqueue(cache.ExplicitKey(updateLists))
-	return &beta.List{}, nil
+	return &sdk.List{}, nil
 
 }
 
@@ -1204,13 +1054,13 @@ func (s *SDKServer) UpdateList(ctx context.Context, in *beta.UpdateListRequest) 
 // Returns out of range if the List is already at Capacity.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (s *SDKServer) AddListValue(ctx context.Context, in *beta.AddListValueRequest) (*beta.List, error) {
+func (s *SDKServer) AddListValue(ctx context.Context, in *sdk.AddListValueRequest) (*sdk.List, error) {
 	if in == nil {
 		return nil, s.errs.Errorf("AddListValueRequest cannot be nil")
 	}
 	s.logger.WithField("name", in.GetName()).Debug("Add List Value")
 
-	list, err := s.GetList(ctx, &beta.GetListRequest{Name: in.GetName()})
+	list, err := s.GetList(ctx, &sdk.GetListRequest{Name: in.GetName()})
 	if err != nil {
 		return nil, err
 	}
@@ -1240,13 +1090,13 @@ func (s *SDKServer) AddListValue(ctx context.Context, in *beta.AddListValueReque
 // Returns not found if the value is not in the List.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (s *SDKServer) RemoveListValue(ctx context.Context, in *beta.RemoveListValueRequest) (*beta.List, error) {
+func (s *SDKServer) RemoveListValue(ctx context.Context, in *sdk.RemoveListValueRequest) (*sdk.List, error) {
 	if in == nil {
 		return nil, s.errs.Errorf("RemoveListValueRequest cannot be nil")
 	}
 	s.logger.WithField("name", in.GetName()).WithField("value", in.GetValue()).Debug("Remove List Value")
 
-	list, err := s.GetList(ctx, &beta.GetListRequest{Name: in.GetName()})
+	list, err := s.GetList(ctx, &sdk.GetListRequest{Name: in.GetName()})
 	if err != nil {
 		return nil, err
 	}
@@ -1468,63 +1318,6 @@ func (s *SDKServer) healthy() bool {
 	s.healthMutex.RLock()
 	defer s.healthMutex.RUnlock()
 	return s.healthFailureCount < s.health.FailureThreshold
-}
-
-// updatePlayerCapacity updates the Player Capacity field in the GameServer's Status.
-func (s *SDKServer) updatePlayerCapacity(ctx context.Context) error {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	s.logger.WithField("capacity", s.gsPlayerCapacity).Debug("updating player capacity")
-	gs, err := s.gameServer()
-	if err != nil {
-		return err
-	}
-
-	gsCopy := gs.DeepCopy()
-
-	s.gsUpdateMutex.RLock()
-	gsCopy.Status.Players.Capacity = s.gsPlayerCapacity
-	s.gsUpdateMutex.RUnlock()
-
-	gs, err = s.patchGameServer(ctx, gs, gsCopy)
-	if err == nil {
-		s.recorder.Event(gs, corev1.EventTypeNormal, "PlayerCapacity", fmt.Sprintf("Set to %d", gs.Status.Players.Capacity))
-	}
-
-	return err
-}
-
-// updateConnectedPlayers updates the Player IDs and Count fields in the GameServer's Status.
-func (s *SDKServer) updateConnectedPlayers(ctx context.Context) error {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return s.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	gs, err := s.gameServer()
-	if err != nil {
-		return err
-	}
-
-	gsCopy := gs.DeepCopy()
-	s.gsUpdateMutex.RLock()
-	s.logger.WithField("playerIDs", s.gsConnectedPlayers).Debug("updating connected players")
-	same := apiequality.Semantic.DeepEqual(gsCopy.Status.Players.IDs, s.gsConnectedPlayers)
-	gsCopy.Status.Players.IDs = s.gsConnectedPlayers
-	gsCopy.Status.Players.Count = int64(len(s.gsConnectedPlayers))
-	s.gsUpdateMutex.RUnlock()
-	// if there is no change, then don't update
-	// since it's possible this could fire quite a lot, let's reduce the
-	// amount of requests as much as possible.
-	if same {
-		return nil
-	}
-
-	gs, err = s.patchGameServer(ctx, gs, gsCopy)
-	if err == nil {
-		s.recorder.Event(gs, corev1.EventTypeNormal, "PlayerCount", fmt.Sprintf("Set to %d", gs.Status.Players.Count))
-	}
-
-	return err
 }
 
 // NewSDKServerContext returns a Context that cancels when SIGTERM or os.Interrupt

@@ -35,15 +35,13 @@ import (
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	"agones.dev/agones/pkg/sdk"
 	"agones.dev/agones/pkg/sdk/alpha"
-	"agones.dev/agones/pkg/sdk/beta"
 	"agones.dev/agones/pkg/util/errors"
 	"agones.dev/agones/pkg/util/runtime"
 )
 
 var (
-	_ sdk.SDKServer   = &LocalSDKServer{}
 	_ alpha.SDKServer = &LocalSDKServer{}
-	_ beta.SDKServer  = &LocalSDKServer{}
+	_ sdk.SDKServer   = &LocalSDKServer{}
 )
 
 // defaultNamespace is the namespace given to the GameServer the local SDK server serves.
@@ -159,10 +157,6 @@ func NewLocalSDKServer(filePath string, testSdkName string, listMaxCapacity int6
 			l.logger.WithError(err).WithField("filePath", filePath).Error("error adding watcher")
 		}
 	}
-	if runtime.FeatureEnabled(runtime.FeaturePlayerTracking) && l.gs.GetStatus().GetPlayers() == nil {
-		l.gs.Status.Players = &sdk.GameServer_Status_PlayerStatus{}
-	}
-
 	if l.gs.Status.Counters == nil {
 		l.gs.Status.Counters = make(map[string]*sdk.GameServer_Status_CounterStatus)
 	}
@@ -232,16 +226,6 @@ func (l *LocalSDKServer) recordRequestWithValue(request string, value string, ob
 			fieldVal = strconv.FormatInt(l.gs.GetObjectMeta().GetCreationTimestamp(), 10)
 		case "UID":
 			fieldVal = l.gs.GetObjectMeta().GetUid()
-		case "PlayerCapacity":
-			if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-				return
-			}
-			fieldVal = strconv.FormatInt(l.gs.GetStatus().GetPlayers().GetCapacity(), 10)
-		case "PlayerIDs":
-			if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-				return
-			}
-			fieldVal = strings.Join(l.gs.GetStatus().GetPlayers().GetIds(), ",")
 		default:
 			l.logger.Error("unexpected Field to compare")
 		}
@@ -429,190 +413,10 @@ func (l *LocalSDKServer) stopReserveTimer() {
 	l.gsReserveDuration = nil
 }
 
-// PlayerConnect should be called when a player connects.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) PlayerConnect(_ context.Context, id *alpha.PlayerID) (*alpha.Bool, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return &alpha.Bool{Bool: false}, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	l.logger.WithField("playerID", id.GetPlayerID()).Info("Player Connected")
-	l.gsMutex.Lock()
-	defer l.gsMutex.Unlock()
-
-	if l.gs.GetStatus().GetPlayers() == nil {
-		l.gs.Status.Players = &sdk.GameServer_Status_PlayerStatus{}
-	}
-
-	// the player is already connected, return false.
-	if slices.Contains(l.gs.GetStatus().GetPlayers().GetIds(), id.GetPlayerID()) {
-		return &alpha.Bool{Bool: false}, nil
-	}
-
-	if l.gs.GetStatus().GetPlayers().GetCount() >= l.gs.GetStatus().GetPlayers().GetCapacity() {
-		return &alpha.Bool{Bool: false}, l.errs.New("Players are already at capacity")
-	}
-
-	l.gs.Status.Players.Ids = append(l.gs.Status.Players.Ids, id.GetPlayerID())
-	l.gs.Status.Players.Count = int64(len(l.gs.GetStatus().GetPlayers().GetIds()))
-
-	l.update <- struct{}{}
-	l.recordRequestWithValue("playerconnect", "1234", "PlayerIDs")
-	return &alpha.Bool{Bool: true}, nil
-}
-
-// PlayerDisconnect should be called when a player disconnects.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) PlayerDisconnect(_ context.Context, id *alpha.PlayerID) (*alpha.Bool, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return &alpha.Bool{Bool: false}, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	l.logger.WithField("playerID", id.GetPlayerID()).Info("Player Disconnected")
-	l.gsMutex.Lock()
-	defer l.gsMutex.Unlock()
-
-	if l.gs.GetStatus().GetPlayers() == nil {
-		l.gs.Status.Players = &sdk.GameServer_Status_PlayerStatus{}
-	}
-
-	found := -1
-	for i, playerID := range l.gs.GetStatus().GetPlayers().GetIds() {
-		if playerID == id.GetPlayerID() {
-			found = i
-			break
-		}
-	}
-	if found == -1 {
-		return &alpha.Bool{Bool: false}, nil
-	}
-
-	l.gs.Status.Players.Ids = append(l.gs.Status.Players.Ids[:found], l.gs.GetStatus().GetPlayers().GetIds()[found+1:]...)
-	l.gs.Status.Players.Count = int64(len(l.gs.GetStatus().GetPlayers().GetIds()))
-
-	l.update <- struct{}{}
-	l.recordRequestWithValue("playerdisconnect", "", "PlayerIDs")
-	return &alpha.Bool{Bool: true}, nil
-}
-
-// IsPlayerConnected returns if the playerID is currently connected to the GameServer.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) IsPlayerConnected(_ context.Context, id *alpha.PlayerID) (*alpha.Bool, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return &alpha.Bool{Bool: false}, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-
-	result := &alpha.Bool{Bool: false}
-	l.logger.WithField("playerID", id.GetPlayerID()).Info("Is a Player Connected?")
-	l.gsMutex.Lock()
-	defer l.gsMutex.Unlock()
-
-	l.recordRequestWithValue("isplayerconnected", id.GetPlayerID(), "PlayerIDs")
-
-	if l.gs.GetStatus().GetPlayers() == nil {
-		return result, nil
-	}
-
-	if slices.Contains(l.gs.GetStatus().GetPlayers().GetIds(), id.GetPlayerID()) {
-		result.Bool = true
-	}
-
-	return result, nil
-}
-
-// GetConnectedPlayers returns the list of the currently connected player ids.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) GetConnectedPlayers(_ context.Context, _ *alpha.Empty) (*alpha.PlayerIDList, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	l.logger.Info("Getting Connected Players")
-
-	result := &alpha.PlayerIDList{List: []string{}}
-
-	l.gsMutex.Lock()
-	defer l.gsMutex.Unlock()
-	l.recordRequest("getconnectedplayers")
-
-	if l.gs.GetStatus().GetPlayers() == nil {
-		return result, nil
-	}
-	result.List = l.gs.GetStatus().GetPlayers().GetIds()
-	return result, nil
-}
-
-// GetPlayerCount returns the current player count.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) GetPlayerCount(_ context.Context, _ *alpha.Empty) (*alpha.Count, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	l.logger.Info("Getting Player Count")
-	l.recordRequest("getplayercount")
-	l.gsMutex.RLock()
-	defer l.gsMutex.RUnlock()
-
-	result := &alpha.Count{}
-	if l.gs.GetStatus().GetPlayers() != nil {
-		result.Count = l.gs.GetStatus().GetPlayers().GetCount()
-	}
-
-	return result, nil
-}
-
-// SetPlayerCapacity to change the game server's player capacity.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) SetPlayerCapacity(_ context.Context, count *alpha.Count) (*alpha.Empty, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-
-	l.logger.WithField("capacity", count.GetCount()).Info("Setting Player Capacity")
-	l.gsMutex.Lock()
-	defer l.gsMutex.Unlock()
-
-	if l.gs.GetStatus().GetPlayers() == nil {
-		l.gs.Status.Players = &sdk.GameServer_Status_PlayerStatus{}
-	}
-
-	l.gs.Status.Players.Capacity = count.GetCount()
-
-	l.update <- struct{}{}
-	l.recordRequestWithValue("setplayercapacity", strconv.FormatInt(count.GetCount(), 10), "PlayerCapacity")
-	return &alpha.Empty{}, nil
-}
-
-// GetPlayerCapacity returns the current player capacity.
-// [Stage:Alpha]
-// [FeatureFlag:PlayerTracking]
-func (l *LocalSDKServer) GetPlayerCapacity(_ context.Context, _ *alpha.Empty) (*alpha.Count, error) {
-	if !runtime.FeatureEnabled(runtime.FeaturePlayerTracking) {
-		return nil, l.errs.Errorf("%s not enabled", runtime.FeaturePlayerTracking)
-	}
-	l.logger.Info("Getting Player Capacity")
-	l.recordRequest("getplayercapacity")
-	l.gsMutex.RLock()
-	defer l.gsMutex.RUnlock()
-
-	// SDK.GetPlayerCapacity() has a contract of always return a number,
-	// so if we're nil, then let's always return a value, and
-	// remove lots of special cases upstream.
-	result := &alpha.Count{}
-	if l.gs.GetStatus().GetPlayers() != nil {
-		result.Count = l.gs.GetStatus().GetPlayers().GetCapacity()
-	}
-
-	return result, nil
-}
-
 // GetCounter returns a Counter. Returns not found if the counter does not exist.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (l *LocalSDKServer) GetCounter(_ context.Context, in *beta.GetCounterRequest) (*beta.Counter, error) {
+func (l *LocalSDKServer) GetCounter(_ context.Context, in *sdk.GetCounterRequest) (*sdk.Counter, error) {
 	if in == nil {
 		return nil, l.errs.Errorf("invalid argument. GetCounterRequest cannot be nil")
 	}
@@ -623,7 +427,7 @@ func (l *LocalSDKServer) GetCounter(_ context.Context, in *beta.GetCounterReques
 	defer l.gsMutex.RUnlock()
 
 	if counter, ok := l.gs.GetStatus().GetCounters()[in.GetName()]; ok {
-		return &beta.Counter{Name: in.GetName(), Count: counter.GetCount(), Capacity: counter.GetCapacity()}, nil
+		return &sdk.Counter{Name: in.GetName(), Count: counter.GetCount(), Capacity: counter.GetCapacity()}, nil
 	}
 	return nil, l.errs.Errorf("not found. %s Counter not found", in.GetName())
 }
@@ -634,7 +438,7 @@ func (l *LocalSDKServer) GetCounter(_ context.Context, in *beta.GetCounterReques
 // Returns error if the Count is out of range [0,Capacity].
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (l *LocalSDKServer) UpdateCounter(_ context.Context, in *beta.UpdateCounterRequest) (*beta.Counter, error) {
+func (l *LocalSDKServer) UpdateCounter(_ context.Context, in *sdk.UpdateCounterRequest) (*sdk.Counter, error) {
 	if in.GetCounterUpdateRequest() == nil {
 		return nil, l.errs.Errorf("invalid argument. CounterUpdateRequest cannot be nil")
 	}
@@ -650,7 +454,7 @@ func (l *LocalSDKServer) UpdateCounter(_ context.Context, in *beta.UpdateCounter
 		return nil, l.errs.Errorf("not found. %s Counter not found", name)
 	}
 
-	tmpCounter := beta.Counter{Name: name, Count: counter.GetCount(), Capacity: counter.GetCapacity()}
+	tmpCounter := sdk.Counter{Name: name, Count: counter.GetCount(), Capacity: counter.GetCapacity()}
 	// Set Capacity
 	if in.GetCounterUpdateRequest().GetCapacity() != nil {
 		l.recordRequest("setcapacitycounter")
@@ -689,14 +493,14 @@ func (l *LocalSDKServer) UpdateCounter(_ context.Context, in *beta.UpdateCounter
 // GetList returns a List. Returns not found if the List does not exist.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (l *LocalSDKServer) GetList(_ context.Context, in *beta.GetListRequest) (*beta.List, error) {
+func (l *LocalSDKServer) GetList(_ context.Context, in *sdk.GetListRequest) (*sdk.List, error) {
 	l.logger.WithField("name", in.GetName()).Info("Getting List")
 	l.recordRequest("getlist")
 	l.gsMutex.RLock()
 	defer l.gsMutex.RUnlock()
 
 	if list, ok := l.gs.GetStatus().GetLists()[in.GetName()]; ok {
-		return &beta.List{Name: in.GetName(), Capacity: list.GetCapacity(), Values: list.GetValues()}, nil
+		return &sdk.List{Name: in.GetName(), Capacity: list.GetCapacity(), Values: list.GetValues()}, nil
 	}
 	return nil, l.errs.Errorf("not found. %s List not found", in.GetName())
 }
@@ -709,7 +513,7 @@ func (l *LocalSDKServer) GetList(_ context.Context, in *beta.GetListRequest) (*b
 // then the default value for the variable will be set (i.e. 0 for "capacity", empty list for "values").
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (l *LocalSDKServer) UpdateList(_ context.Context, in *beta.UpdateListRequest) (*beta.List, error) {
+func (l *LocalSDKServer) UpdateList(_ context.Context, in *sdk.UpdateListRequest) (*sdk.List, error) {
 	if in.GetList() == nil || in.GetUpdateMask() == nil {
 		return nil, l.errs.Errorf("invalid argument. List: %v and UpdateMask %v cannot be nil", in.GetList(), in.GetUpdateMask())
 	}
@@ -731,8 +535,8 @@ func (l *LocalSDKServer) UpdateList(_ context.Context, in *beta.UpdateListReques
 
 	name := in.GetList().GetName()
 	if list, ok := l.gs.GetStatus().GetLists()[name]; ok {
-		// Create *beta.List from *sdk.GameServer_Status_ListStatus for merging.
-		tmpList := &beta.List{Name: name, Capacity: list.GetCapacity(), Values: list.GetValues()}
+		// Create *sdk.List from *sdk.GameServer_Status_ListStatus for merging.
+		tmpList := &sdk.List{Name: name, Capacity: list.GetCapacity(), Values: list.GetValues()}
 		// Removes any fields from the request object that are not included in the FieldMask Paths.
 		fmutils.Filter(in.GetList(), in.GetUpdateMask().GetPaths())
 		// Removes any fields from the existing gameserver object that are included in the FieldMask Paths.
@@ -746,7 +550,7 @@ func (l *LocalSDKServer) UpdateList(_ context.Context, in *beta.UpdateListReques
 		// Write newly updated List to gameserverstatus.
 		l.gs.Status.Lists[name].Capacity = tmpList.GetCapacity()
 		l.gs.Status.Lists[name].Values = tmpList.GetValues()
-		return &beta.List{Name: name, Capacity: l.gs.GetStatus().GetLists()[name].GetCapacity(), Values: l.gs.GetStatus().GetLists()[name].GetValues()}, nil
+		return &sdk.List{Name: name, Capacity: l.gs.GetStatus().GetLists()[name].GetCapacity(), Values: l.gs.GetStatus().GetLists()[name].GetValues()}, nil
 	}
 	return nil, l.errs.Errorf("not found. %s List not found", name)
 }
@@ -757,7 +561,7 @@ func (l *LocalSDKServer) UpdateList(_ context.Context, in *beta.UpdateListReques
 // Returns out of range if the List is already at Capacity.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (l *LocalSDKServer) AddListValue(_ context.Context, in *beta.AddListValueRequest) (*beta.List, error) {
+func (l *LocalSDKServer) AddListValue(_ context.Context, in *sdk.AddListValueRequest) (*sdk.List, error) {
 	l.logger.WithField("name", in.GetName()).Info("Adding Value to List")
 	l.recordRequest("addlistvalue")
 	l.gsMutex.Lock()
@@ -774,7 +578,7 @@ func (l *LocalSDKServer) AddListValue(_ context.Context, in *beta.AddListValueRe
 		}
 		// Add new value to gameserverstatus.
 		l.gs.Status.Lists[in.GetName()].Values = append(l.gs.Status.Lists[in.GetName()].Values, in.GetValue())
-		return &beta.List{Name: in.GetName(), Capacity: l.gs.GetStatus().GetLists()[in.GetName()].GetCapacity(), Values: l.gs.GetStatus().GetLists()[in.GetName()].GetValues()}, nil
+		return &sdk.List{Name: in.GetName(), Capacity: l.gs.GetStatus().GetLists()[in.GetName()].GetCapacity(), Values: l.gs.GetStatus().GetLists()[in.GetName()].GetValues()}, nil
 	}
 	return nil, l.errs.Errorf("not found. %s List not found", in.GetName())
 }
@@ -784,7 +588,7 @@ func (l *LocalSDKServer) AddListValue(_ context.Context, in *beta.AddListValueRe
 // Returns not found if the value is not in the List.
 // [Stage:Beta]
 // [FeatureFlag:CountsAndLists]
-func (l *LocalSDKServer) RemoveListValue(_ context.Context, in *beta.RemoveListValueRequest) (*beta.List, error) {
+func (l *LocalSDKServer) RemoveListValue(_ context.Context, in *sdk.RemoveListValueRequest) (*sdk.List, error) {
 	l.logger.WithField("name", in.GetName()).Info("Removing Value from List")
 	l.recordRequest("removelistvalue")
 	l.gsMutex.Lock()
@@ -796,7 +600,7 @@ func (l *LocalSDKServer) RemoveListValue(_ context.Context, in *beta.RemoveListV
 			if in.GetValue() == val {
 				// Remove value (maintains list ordering and modifies underlying gameserverstatus List.Values array).
 				list.Values = append(list.Values[:i], list.GetValues()[i+1:]...)
-				return &beta.List{Name: in.GetName(), Capacity: l.gs.GetStatus().GetLists()[in.GetName()].GetCapacity(), Values: l.gs.GetStatus().GetLists()[in.GetName()].GetValues()}, nil
+				return &sdk.List{Name: in.GetName(), Capacity: l.gs.GetStatus().GetLists()[in.GetName()].GetCapacity(), Values: l.gs.GetStatus().GetLists()[in.GetName()].GetValues()}, nil
 			}
 		}
 		return nil, l.errs.Errorf("not found. Value: %s not found in List: %s", in.GetValue(), in.GetName())

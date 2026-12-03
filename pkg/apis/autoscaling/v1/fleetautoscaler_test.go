@@ -18,8 +18,10 @@ import (
 	"testing"
 	"time"
 
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	"agones.dev/agones/pkg/util/runtime"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	admregv1 "k8s.io/api/admissionregistration/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
@@ -321,7 +323,7 @@ func TestFleetAutoscalerCounterValidateUpdate(t *testing.T) {
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
 			err := runtime.ParseFeatures(tc.featureFlags)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			causes := tc.fas.Validate()
 
@@ -438,7 +440,7 @@ func TestFleetAutoscalerListValidateUpdate(t *testing.T) {
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
 			err := runtime.ParseFeatures(tc.featureFlags)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			causes := tc.fas.Validate()
 
@@ -512,7 +514,7 @@ func TestFleetAutoscalerScheduleValidateUpdate(t *testing.T) {
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
 			err := runtime.ParseFeatures(tc.featureFlags)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			causes := tc.fas.Validate()
 
@@ -598,7 +600,7 @@ func TestFleetAutoscalerChainValidateUpdate(t *testing.T) {
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
 			err := runtime.ParseFeatures(tc.featureFlags)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			causes := tc.fas.Validate()
 
@@ -669,7 +671,7 @@ func TestFleetAutoscalerWasmValidateUpdate(t *testing.T) {
 	for name, tc := range testCases {
 		t.Run(name, func(t *testing.T) {
 			err := runtime.ParseFeatures(tc.featureFlags)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			causes := tc.fas.Validate()
 
@@ -759,7 +761,7 @@ func customFixture(t FleetAutoscalerPolicyType) *FleetAutoscaler {
 		res.Spec.Policy.Type = WebhookPolicyType
 		res.Spec.Policy.Buffer = nil
 		url := "/scale"
-		res.Spec.Policy.Webhook = &URLConfiguration{
+		res.Spec.Policy.Webhook = &pluginsv1.URLConfiguration{
 			Service: &admregv1.ServiceReference{
 				Name:      "service1",
 				Namespace: "default",
@@ -845,13 +847,13 @@ func customFixture(t FleetAutoscalerPolicyType) *FleetAutoscaler {
 		res.Spec.Policy.Type = WasmPolicyType
 		res.Spec.Policy.Buffer = nil
 		url := "http://example.com/wasm-module"
-		res.Spec.Policy.Wasm = &WasmPolicy{
+		res.Spec.Policy.Wasm = &pluginsv1.WasmPolicy{
 			Function: "scale",
 			Config: map[string]string{
 				"scale_buffer": "10",
 			},
-			From: WasmFrom{
-				URL: &URLConfiguration{
+			From: pluginsv1.WasmFrom{
+				URL: &pluginsv1.URLConfiguration{
 					URL: &url,
 				},
 			},

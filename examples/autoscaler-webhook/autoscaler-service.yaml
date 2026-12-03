@@ -50,7 +50,7 @@ spec:
       # serviceAccount: autoscaler-webhook
       containers:
         - name: autoscaler-webhook
-          image: us-docker.pkg.dev/agones-images/examples/autoscaler-webhook:0.23
+          image: ghcr.io/agones-dev/agones/examples/autoscaler-webhook:0.25
           imagePullPolicy: Always
           ports:
             - name: autoscaler

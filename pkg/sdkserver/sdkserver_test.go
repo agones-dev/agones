@@ -29,7 +29,6 @@ import (
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	"agones.dev/agones/pkg/gameserverallocations"
 	"agones.dev/agones/pkg/sdk"
-	"agones.dev/agones/pkg/sdk/beta"
 	agtesting "agones.dev/agones/pkg/testing"
 	agruntime "agones.dev/agones/pkg/util/runtime"
 	jsonpatch "github.com/evanphx/json-patch"
@@ -55,21 +54,32 @@ const defaultTestListMaxCapacity = int64(1000)
 
 // patchGameServer is a helper function for the AddReactor "patch" that creates and applies a patch
 // to a gameserver. Returns a patched copy and does not modify the original game server.
+// The SDKServer's worker goroutine calls the reactors, where require cannot stop the test, so a
+// failure is recorded with t.Errorf instead.
 func patchGameServer(t *testing.T, action k8stesting.Action, gs *agonesv1.GameServer) *agonesv1.GameServer {
 	t.Helper()
-	pa := action.(k8stesting.PatchAction)
-	patchJSON := pa.GetPatch()
-	patch, err := jsonpatch.DecodePatch(patchJSON)
-	assert.NoError(t, err)
 	gsCopy := gs.DeepCopy()
-	gsJSON, err := json.Marshal(gsCopy)
-	assert.NoError(t, err)
-	patchedGs, err := patch.Apply(gsJSON)
-	assert.NoError(t, err)
-	err = json.Unmarshal(patchedGs, &gsCopy)
-	assert.NoError(t, err)
-
+	if err := applyPatch(action.(k8stesting.PatchAction).GetPatch(), gsCopy); err != nil {
+		t.Errorf("could not apply patch to GameServer: %v", err)
+	}
 	return gsCopy
+}
+
+// applyPatch applies a JSON patch to gs in place.
+func applyPatch(patchJSON []byte, gs *agonesv1.GameServer) error {
+	patch, err := jsonpatch.DecodePatch(patchJSON)
+	if err != nil {
+		return err
+	}
+	gsJSON, err := json.Marshal(gs)
+	if err != nil {
+		return err
+	}
+	patchedGs, err := patch.Apply(gsJSON)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(patchedGs, gs)
 }
 
 func TestSidecarRun(t *testing.T) {
@@ -87,12 +97,12 @@ func TestSidecarRun(t *testing.T) {
 	}
 
 	fixtures := map[string]struct {
-		f        func(*SDKServer, context.Context)
+		f        func(*testing.T, *SDKServer, context.Context)
 		clock    clock.WithTickerAndDelayedExecution
 		expected expected
 	}{
 		"ready": {
-			f: func(sc *SDKServer, ctx context.Context) {
+			f: func(_ *testing.T, sc *SDKServer, ctx context.Context) {
 				sc.Ready(ctx, &sdk.Empty{}) //nolint:errcheck
 			},
 			expected: expected{
@@ -101,7 +111,7 @@ func TestSidecarRun(t *testing.T) {
 			},
 		},
 		"shutdown": {
-			f: func(sc *SDKServer, ctx context.Context) {
+			f: func(_ *testing.T, sc *SDKServer, ctx context.Context) {
 				sc.Shutdown(ctx, &sdk.Empty{}) //nolint:errcheck
 			},
 			expected: expected{
@@ -110,7 +120,7 @@ func TestSidecarRun(t *testing.T) {
 			},
 		},
 		"unhealthy": {
-			f: func(sc *SDKServer, _ context.Context) {
+			f: func(_ *testing.T, sc *SDKServer, _ context.Context) {
 				time.Sleep(1 * time.Second)
 				sc.checkHealthUpdateState() // normally invoked from health check loop
 				time.Sleep(2 * time.Second) // exceed 1s timeout
@@ -122,9 +132,9 @@ func TestSidecarRun(t *testing.T) {
 			},
 		},
 		"label": {
-			f: func(sc *SDKServer, ctx context.Context) {
+			f: func(t *testing.T, sc *SDKServer, ctx context.Context) {
 				_, err := sc.SetLabel(ctx, &sdk.KeyValue{Key: "foo", Value: "value-foo"})
-				assert.NoError(t, err)
+				require.NoError(t, err)
 				_, err = sc.SetLabel(ctx, &sdk.KeyValue{Key: "bar", Value: "value-bar"})
 				assert.NoError(t, err)
 			},
@@ -135,9 +145,9 @@ func TestSidecarRun(t *testing.T) {
 			},
 		},
 		"annotation": {
-			f: func(sc *SDKServer, ctx context.Context) {
+			f: func(t *testing.T, sc *SDKServer, ctx context.Context) {
 				_, err := sc.SetAnnotation(ctx, &sdk.KeyValue{Key: "test-1", Value: "annotation-1"})
-				assert.NoError(t, err)
+				require.NoError(t, err)
 				_, err = sc.SetAnnotation(ctx, &sdk.KeyValue{Key: "test-2", Value: "annotation-2"})
 				assert.NoError(t, err)
 			},
@@ -148,7 +158,7 @@ func TestSidecarRun(t *testing.T) {
 			},
 		},
 		"allocated": {
-			f: func(sc *SDKServer, ctx context.Context) {
+			f: func(t *testing.T, sc *SDKServer, ctx context.Context) {
 				_, err := sc.Allocate(ctx, &sdk.Empty{})
 				assert.NoError(t, err)
 			},
@@ -162,7 +172,7 @@ func TestSidecarRun(t *testing.T) {
 			},
 		},
 		"reserved": {
-			f: func(sc *SDKServer, ctx context.Context) {
+			f: func(t *testing.T, sc *SDKServer, ctx context.Context) {
 				_, err := sc.Reserve(ctx, &sdk.Duration{Seconds: 10})
 				assert.NoError(t, err)
 			},
@@ -218,11 +228,11 @@ func TestSidecarRun(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 
-			assert.NoError(t, sc.WaitForConnection(ctx))
+			require.NoError(t, sc.WaitForConnection(ctx))
 			sc.informerFactory.Start(stop)
 			assert.True(t, cache.WaitForCacheSync(stop, sc.gameServerSynced))
 
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			sc.recorder = m.FakeRecorder
 			if v.clock != nil {
 				sc.clock = v.clock
@@ -234,7 +244,7 @@ func TestSidecarRun(t *testing.T) {
 				err := sc.Run(ctx)
 				assert.NoError(t, err)
 			})
-			v.f(sc, ctx)
+			v.f(t, sc, ctx)
 
 			select {
 			case <-done:
@@ -306,7 +316,7 @@ func TestSDKServerSyncGameServer(t *testing.T) {
 		t.Run(k, func(t *testing.T) {
 			m := agtesting.NewMocks()
 			sc, err := defaultSidecar(m)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			sc.gsState = v.scData.gsState
 			sc.gsLabels = v.scData.gsLabels
@@ -345,7 +355,7 @@ func TestSDKServerSyncGameServer(t *testing.T) {
 			sc.gsWaitForSync.Done()
 
 			err = sc.syncGameServer(ctx, v.key)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			assert.True(t, updated, "should have updated")
 		})
 	}
@@ -406,8 +416,60 @@ func TestSidecarUpdateState(t *testing.T) {
 			sc.gsWaitForSync.Done()
 
 			err = sc.updateState(ctx)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 			assert.False(t, updated)
+		})
+	}
+}
+
+func TestSidecarUpdateStateUnhealthyBeforeReady(t *testing.T) {
+	agruntime.FeatureTestMutex.Lock()
+	defer agruntime.FeatureTestMutex.Unlock()
+	require.NoError(t, agruntime.ParseFeatures(string(agruntime.FeatureSidecarContainers)+"=true"))
+
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	fixtures := map[agonesv1.GameServerState]bool{
+		agonesv1.GameServerStateScheduled:    true,
+		agonesv1.GameServerStateRequestReady: false,
+		agonesv1.GameServerStateReady:        false,
+	}
+
+	for state, annotated := range fixtures {
+		t.Run(string(state), func(t *testing.T) {
+			m := agtesting.NewMocks()
+			sc, err := defaultSidecar(m)
+			require.NoError(t, err)
+			sc.clock = testclocks.NewFakeClock(now)
+			sc.gsState = agonesv1.GameServerStateUnhealthy
+
+			gs := agonesv1.GameServer{
+				ObjectMeta: metav1.ObjectMeta{Name: sc.gameServerName, Namespace: sc.namespace, ResourceVersion: "0"},
+				Status:     agonesv1.GameServerStatus{State: state},
+			}
+			updated := false
+
+			m.AgonesClient.AddReactor("list", "gameservers", func(_ k8stesting.Action) (bool, runtime.Object, error) {
+				return true, &agonesv1.GameServerList{Items: []agonesv1.GameServer{*gs.DeepCopy()}}, nil
+			})
+			m.AgonesClient.AddReactor("patch", "gameservers", func(action k8stesting.Action) (bool, runtime.Object, error) {
+				updated = true
+				gsCopy := patchGameServer(t, action, &gs)
+				assert.Equal(t, agonesv1.GameServerStateUnhealthy, gsCopy.Status.State)
+				if annotated {
+					assert.Equal(t, now.Format(time.RFC3339), gsCopy.ObjectMeta.Annotations[agonesv1.GameServerUnhealthyBeforeReadyAtAnnotation])
+				} else {
+					assert.NotContains(t, gsCopy.ObjectMeta.Annotations, agonesv1.GameServerUnhealthyBeforeReadyAtAnnotation)
+				}
+				return true, gsCopy, nil
+			})
+
+			ctx := t.Context()
+			sc.informerFactory.Start(ctx.Done())
+			assert.True(t, cache.WaitForCacheSync(ctx.Done(), sc.gameServerSynced))
+			sc.gsWaitForSync.Done()
+
+			require.NoError(t, sc.updateState(ctx))
+			assert.True(t, updated)
 		})
 	}
 }
@@ -437,7 +499,7 @@ func TestSidecarHealthLastUpdated(t *testing.T) {
 	stream.msgs <- &sdk.Empty{}
 
 	err = waitForMessage(sc)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	sc.healthMutex.RLock()
 	assert.Equal(t, sc.clock.Now().UTC().String(), sc.healthLastUpdated.String())
 	sc.healthMutex.RUnlock()
@@ -446,7 +508,7 @@ func TestSidecarHealthLastUpdated(t *testing.T) {
 	fc.Step(3 * time.Second)
 	stream.msgs <- &sdk.Empty{}
 	err = waitForMessage(sc)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	sc.healthMutex.RLock()
 	assert.Equal(t, sc.clock.Now().UTC().String(), sc.healthLastUpdated.String())
 	sc.healthMutex.RUnlock()
@@ -491,7 +553,7 @@ func TestSidecarUnhealthyMessage(t *testing.T) {
 	stop := make(chan struct{})
 	defer close(stop)
 
-	assert.NoError(t, sc.WaitForConnection(ctx))
+	require.NoError(t, sc.WaitForConnection(ctx))
 	sc.informerFactory.Start(stop)
 	assert.True(t, cache.WaitForCacheSync(stop, sc.gameServerSynced))
 
@@ -555,7 +617,7 @@ func TestSidecarHealthy(t *testing.T) {
 			fc.SetTime(time.Now().UTC())
 			stream.msgs <- &sdk.Empty{}
 			err = waitForMessage(sc)
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
 			fc.Step(v.timeAdd)
 			sc.checkHealth()
@@ -600,7 +662,7 @@ func TestSidecarHealthy(t *testing.T) {
 
 		stream.msgs <- &sdk.Empty{}
 		err = waitForMessage(sc)
-		assert.NoError(t, err)
+		require.NoError(t, err)
 		fc.Step(10 * time.Second)
 		assert.True(t, sc.healthy())
 	})
@@ -802,7 +864,7 @@ func TestSDKServerSendGameServerUpdate(t *testing.T) {
 
 	stream := newGameServerMockStream()
 	asyncWatchGameServer(t, sc, stream)
-	assert.NoError(t, waitConnectedStreamCount(sc, 1))
+	require.NoError(t, waitConnectedStreamCount(sc, 1))
 
 	sc.sendGameServerUpdate(fixture)
 
@@ -865,7 +927,7 @@ func TestSDKServer_SendGameServerUpdateRemovesDisconnectedStream(t *testing.T) {
 	asyncWatchGameServer(t, sc, streamTwo)
 
 	// Verify that two streams are connected.
-	assert.NoError(t, waitConnectedStreamCount(sc, 2))
+	require.NoError(t, waitConnectedStreamCount(sc, 2))
 	streamOneCancel()
 	streamTwoCancel()
 
@@ -909,7 +971,7 @@ func TestSDKServerUpdateEventHandler(t *testing.T) {
 	}, time.Minute, time.Second, "Could not find the GameServer")
 	stream := newGameServerMockStream()
 	asyncWatchGameServer(t, sc, stream)
-	assert.NoError(t, waitConnectedStreamCount(sc, 1))
+	require.NoError(t, waitConnectedStreamCount(sc, 1))
 
 	// need to add it before it can be modified
 	fakeWatch.Add(fixture.DeepCopy())
@@ -962,7 +1024,7 @@ func TestSDKServerReserveTimeoutOnRun(t *testing.T) {
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	assert.NoError(t, sc.WaitForConnection(ctx))
+	require.NoError(t, sc.WaitForConnection(ctx))
 	sc.informerFactory.Start(ctx.Done())
 	assert.True(t, cache.WaitForCacheSync(ctx.Done(), sc.gameServerSynced))
 
@@ -1013,9 +1075,9 @@ func TestSDKServerReserveTimeout(t *testing.T) {
 
 	sc, err := defaultSidecar(m)
 
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
-	assert.NoError(t, sc.WaitForConnection(ctx))
+	require.NoError(t, sc.WaitForConnection(ctx))
 	sc.informerFactory.Start(ctx.Done())
 	assert.True(t, cache.WaitForCacheSync(ctx.Done(), sc.gameServerSynced))
 
@@ -1045,7 +1107,7 @@ func TestSDKServerReserveTimeout(t *testing.T) {
 	}
 
 	_, err = sc.Reserve(context.Background(), &sdk.Duration{Seconds: 3})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateReserved, assertReservedUntilDuration(3*time.Second))
 
 	// Wait for the game server to go back to being Ready.
@@ -1055,13 +1117,13 @@ func TestSDKServerReserveTimeout(t *testing.T) {
 
 	// Test that a 0 second input into Reserved, never will go back to Ready
 	_, err = sc.Reserve(context.Background(), &sdk.Duration{Seconds: 0})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateReserved, assertReservedUntilNil)
 	assert.False(t, sc.reserveTimer.Stop())
 
 	// Test that a negative input into Reserved, is the same as a 0 input
 	_, err = sc.Reserve(context.Background(), &sdk.Duration{Seconds: -100})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateReserved, assertReservedUntilNil)
 	assert.False(t, sc.reserveTimer.Stop())
 
@@ -1069,31 +1131,31 @@ func TestSDKServerReserveTimeout(t *testing.T) {
 
 	// Test the return to a Ready state.
 	_, err = sc.Reserve(context.Background(), &sdk.Duration{Seconds: 3})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateReserved, assertReservedUntilDuration(3*time.Second))
 
 	_, err = sc.Ready(context.Background(), &sdk.Empty{})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateRequestReady, assertReservedUntilNil)
 	assert.False(t, sc.reserveTimer.Stop())
 
 	// Test Allocated resets the timer on Reserved->Ready
 	_, err = sc.Reserve(context.Background(), &sdk.Duration{Seconds: 3})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateReserved, assertReservedUntilDuration(3*time.Second))
 
 	_, err = sc.Allocate(context.Background(), &sdk.Empty{})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateAllocated, assertReservedUntilNil)
 	assert.False(t, sc.reserveTimer.Stop())
 
 	// Test Shutdown resets the timer on Reserved->Ready
 	_, err = sc.Reserve(context.Background(), &sdk.Duration{Seconds: 3})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateReserved, assertReservedUntilDuration(3*time.Second))
 
 	_, err = sc.Shutdown(context.Background(), &sdk.Empty{})
-	assert.NoError(t, err)
+	require.NoError(t, err)
 	assertStateChange(agonesv1.GameServerStateShutdown, assertReservedUntilNil)
 	assert.False(t, sc.reserveTimer.Stop())
 
@@ -1120,15 +1182,15 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 
 	fixtures := map[string]struct {
 		counterName string
-		requests    []*beta.UpdateCounterRequest
+		requests    []*sdk.UpdateCounterRequest
 		want        agonesv1.CounterStatus
 		updateErrs  []bool
 		updated     bool
 	}{
 		"increment": {
 			counterName: "widgets",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "widgets",
 					CountDiff: 9,
 				}}},
@@ -1138,8 +1200,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"increment illegal": {
 			counterName: "foo",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "foo",
 					CountDiff: 100,
 				}}},
@@ -1149,8 +1211,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"decrement": {
 			counterName: "bar",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "bar",
 					CountDiff: -1,
 				}}},
@@ -1160,8 +1222,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"decrement illegal": {
 			counterName: "baz",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "baz",
 					CountDiff: -11,
 				}}},
@@ -1171,8 +1233,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"set capacity": {
 			counterName: "bazel",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:     "bazel",
 					Capacity: wrapperspb.Int64(0),
 				}}},
@@ -1182,8 +1244,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"set capacity illegal": {
 			counterName: "fish",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:     "fish",
 					Capacity: wrapperspb.Int64(-1),
 				}}},
@@ -1193,8 +1255,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"set count": {
 			counterName: "onefish",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:  "onefish",
 					Count: wrapperspb.Int64(42),
 				}}},
@@ -1204,8 +1266,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"set count illegal": {
 			counterName: "twofish",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:  "twofish",
 					Count: wrapperspb.Int64(101),
 				}}},
@@ -1215,12 +1277,12 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"increment past set capacity illegal": {
 			counterName: "redfish",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:     "redfish",
 					Capacity: wrapperspb.Int64(0),
 				}},
-				{CounterUpdateRequest: &beta.CounterUpdateRequest{
+				{CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "redfish",
 					CountDiff: 1,
 				}}},
@@ -1230,12 +1292,12 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"decrement past set capacity illegal": {
 			counterName: "bluefish",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:     "bluefish",
 					Capacity: wrapperspb.Int64(0),
 				}},
-				{CounterUpdateRequest: &beta.CounterUpdateRequest{
+				{CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "bluefish",
 					CountDiff: -1,
 				}}},
@@ -1245,8 +1307,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"setcapacity, setcount, and diffcount": {
 			counterName: "fivefish",
-			requests: []*beta.UpdateCounterRequest{{
-				CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{{
+				CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "fivefish",
 					Capacity:  wrapperspb.Int64(25),
 					Count:     wrapperspb.Int64(0),
@@ -1258,8 +1320,8 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 		},
 		"projected state returned": {
 			counterName: "starfish",
-			requests: []*beta.UpdateCounterRequest{
-				{CounterUpdateRequest: &beta.CounterUpdateRequest{
+			requests: []*sdk.UpdateCounterRequest{
+				{CounterUpdateRequest: &sdk.CounterUpdateRequest{
 					Name:      "starfish",
 					CountDiff: 7,
 				}},
@@ -1318,7 +1380,7 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 
 			// check initial value comes through
 			require.Eventually(t, func() bool {
-				counter, err := sc.GetCounter(context.Background(), &beta.GetCounterRequest{Name: testCase.counterName})
+				counter, err := sc.GetCounter(context.Background(), &sdk.GetCounterRequest{Name: testCase.counterName})
 				return counter.GetCount() == 10 && counter.GetCapacity() == 100 && err == nil
 			}, 10*time.Second, time.Second)
 
@@ -1326,17 +1388,17 @@ func TestSDKServerUpdateCounter(t *testing.T) {
 			for i, req := range testCase.requests {
 				resp, err := sc.UpdateCounter(context.Background(), req)
 				if testCase.updateErrs[i] {
-					assert.Error(t, err)
+					require.Error(t, err)
 				} else {
-					assert.NoError(t, err)
+					require.NoError(t, err)
 					assert.Equal(t, testCase.want.Count, resp.GetCount())
 					assert.Equal(t, testCase.want.Capacity, resp.GetCapacity())
 
 				}
 			}
 
-			got, err := sc.GetCounter(context.Background(), &beta.GetCounterRequest{Name: testCase.counterName})
-			assert.NoError(t, err)
+			got, err := sc.GetCounter(context.Background(), &sdk.GetCounterRequest{Name: testCase.counterName})
+			require.NoError(t, err)
 			assert.Equal(t, testCase.want.Count, got.GetCount())
 			assert.Equal(t, testCase.want.Capacity, got.GetCapacity())
 
@@ -1369,7 +1431,7 @@ func TestSDKServerAddListValue(t *testing.T) {
 
 	fixtures := map[string]struct {
 		listName                string
-		requests                []*beta.AddListValueRequest
+		requests                []*sdk.AddListValueRequest
 		want                    agonesv1.ListStatus
 		updateErrs              []bool
 		updated                 bool
@@ -1377,7 +1439,7 @@ func TestSDKServerAddListValue(t *testing.T) {
 	}{
 		"Add value": {
 			listName:                "foo",
-			requests:                []*beta.AddListValueRequest{{Name: "foo", Value: "five"}},
+			requests:                []*sdk.AddListValueRequest{{Name: "foo", Value: "five"}},
 			want:                    agonesv1.ListStatus{Values: []string{"one", "two", "three", "four", "five"}, Capacity: int64(10)},
 			updateErrs:              []bool{false},
 			updated:                 true,
@@ -1385,7 +1447,7 @@ func TestSDKServerAddListValue(t *testing.T) {
 		},
 		"Add multiple values including duplicates": {
 			listName: "bar",
-			requests: []*beta.AddListValueRequest{
+			requests: []*sdk.AddListValueRequest{
 				{Name: "bar", Value: "five"},
 				{Name: "bar", Value: "one"},
 				{Name: "bar", Value: "five"},
@@ -1398,7 +1460,7 @@ func TestSDKServerAddListValue(t *testing.T) {
 		},
 		"Add multiple values past capacity": {
 			listName: "baz",
-			requests: []*beta.AddListValueRequest{
+			requests: []*sdk.AddListValueRequest{
 				{Name: "baz", Value: "five"},
 				{Name: "baz", Value: "six"},
 				{Name: "baz", Value: "seven"},
@@ -1460,7 +1522,7 @@ func TestSDKServerAddListValue(t *testing.T) {
 
 			// check initial value comes through
 			require.Eventually(t, func() bool {
-				list, err := sc.GetList(context.Background(), &beta.GetListRequest{Name: testCase.listName})
+				list, err := sc.GetList(context.Background(), &sdk.GetListRequest{Name: testCase.listName})
 				return cmp.Equal(list.GetValues(), []string{"one", "two", "three", "four"}) && list.GetCapacity() == 10 && err == nil
 			}, 10*time.Second, time.Second)
 
@@ -1468,14 +1530,14 @@ func TestSDKServerAddListValue(t *testing.T) {
 			for i, req := range testCase.requests {
 				_, err = sc.AddListValue(context.Background(), req)
 				if testCase.updateErrs[i] {
-					assert.Error(t, err)
+					require.Error(t, err)
 				} else {
-					assert.NoError(t, err)
+					require.NoError(t, err)
 				}
 			}
 
-			got, err := sc.GetList(context.Background(), &beta.GetListRequest{Name: testCase.listName})
-			assert.NoError(t, err)
+			got, err := sc.GetList(context.Background(), &sdk.GetListRequest{Name: testCase.listName})
+			require.NoError(t, err)
 			assert.Equal(t, testCase.want.Values, got.GetValues())
 			assert.Equal(t, testCase.want.Capacity, got.GetCapacity())
 
@@ -1519,7 +1581,7 @@ func TestSDKServerRemoveListValue(t *testing.T) {
 
 	fixtures := map[string]struct {
 		listName                string
-		requests                []*beta.RemoveListValueRequest
+		requests                []*sdk.RemoveListValueRequest
 		want                    agonesv1.ListStatus
 		updateErrs              []bool
 		updated                 bool
@@ -1527,7 +1589,7 @@ func TestSDKServerRemoveListValue(t *testing.T) {
 	}{
 		"Remove value": {
 			listName:                "foo",
-			requests:                []*beta.RemoveListValueRequest{{Name: "foo", Value: "two"}},
+			requests:                []*sdk.RemoveListValueRequest{{Name: "foo", Value: "two"}},
 			want:                    agonesv1.ListStatus{Values: []string{"one", "three", "four"}, Capacity: int64(100)},
 			updateErrs:              []bool{false},
 			updated:                 true,
@@ -1535,7 +1597,7 @@ func TestSDKServerRemoveListValue(t *testing.T) {
 		},
 		"Remove multiple values including duplicates": {
 			listName: "bar",
-			requests: []*beta.RemoveListValueRequest{
+			requests: []*sdk.RemoveListValueRequest{
 				{Name: "bar", Value: "two"},
 				{Name: "bar", Value: "three"},
 				{Name: "bar", Value: "two"},
@@ -1547,7 +1609,7 @@ func TestSDKServerRemoveListValue(t *testing.T) {
 		},
 		"Remove all values": {
 			listName: "baz",
-			requests: []*beta.RemoveListValueRequest{
+			requests: []*sdk.RemoveListValueRequest{
 				{Name: "baz", Value: "three"},
 				{Name: "baz", Value: "two"},
 				{Name: "baz", Value: "four"},
@@ -1603,7 +1665,7 @@ func TestSDKServerRemoveListValue(t *testing.T) {
 
 			// check initial value comes through
 			require.Eventually(t, func() bool {
-				list, err := sc.GetList(context.Background(), &beta.GetListRequest{Name: testCase.listName})
+				list, err := sc.GetList(context.Background(), &sdk.GetListRequest{Name: testCase.listName})
 				return cmp.Equal(list.GetValues(), []string{"one", "two", "three", "four"}) && list.GetCapacity() == 100 && err == nil
 			}, 10*time.Second, time.Second)
 
@@ -1611,14 +1673,14 @@ func TestSDKServerRemoveListValue(t *testing.T) {
 			for i, req := range testCase.requests {
 				_, err = sc.RemoveListValue(context.Background(), req)
 				if testCase.updateErrs[i] {
-					assert.Error(t, err)
+					require.Error(t, err)
 				} else {
-					assert.NoError(t, err)
+					require.NoError(t, err)
 				}
 			}
 
-			got, err := sc.GetList(context.Background(), &beta.GetListRequest{Name: testCase.listName})
-			assert.NoError(t, err)
+			got, err := sc.GetList(context.Background(), &sdk.GetListRequest{Name: testCase.listName})
+			require.NoError(t, err)
 			assert.Equal(t, testCase.want.Values, got.GetValues())
 			assert.Equal(t, testCase.want.Capacity, got.GetCapacity())
 
@@ -1664,7 +1726,7 @@ func TestSDKServerUpdateList(t *testing.T) {
 
 	fixtures := map[string]struct {
 		listName                string
-		request                 *beta.UpdateListRequest
+		request                 *sdk.UpdateListRequest
 		want                    agonesv1.ListStatus
 		updateErr               bool
 		updated                 bool
@@ -1672,8 +1734,8 @@ func TestSDKServerUpdateList(t *testing.T) {
 	}{
 		"set capacity to max": {
 			listName: "foo",
-			request: &beta.UpdateListRequest{
-				List: &beta.List{
+			request: &sdk.UpdateListRequest{
+				List: &sdk.List{
 					Name:     "foo",
 					Capacity: int64(1000),
 				},
@@ -1686,8 +1748,8 @@ func TestSDKServerUpdateList(t *testing.T) {
 		},
 		"set capacity to min values are truncated": {
 			listName: "bar",
-			request: &beta.UpdateListRequest{
-				List: &beta.List{
+			request: &sdk.UpdateListRequest{
+				List: &sdk.List{
 					Name:     "bar",
 					Capacity: int64(0),
 				},
@@ -1700,8 +1762,8 @@ func TestSDKServerUpdateList(t *testing.T) {
 		},
 		"set capacity past max": {
 			listName: "baz",
-			request: &beta.UpdateListRequest{
-				List: &beta.List{
+			request: &sdk.UpdateListRequest{
+				List: &sdk.List{
 					Name:     "baz",
 					Capacity: int64(1001),
 				},
@@ -1715,8 +1777,8 @@ func TestSDKServerUpdateList(t *testing.T) {
 		// New test cases to test updating values
 		"update values below capacity": {
 			listName: "qux",
-			request: &beta.UpdateListRequest{
-				List: &beta.List{
+			request: &sdk.UpdateListRequest{
+				List: &sdk.List{
 					Name:     "qux",
 					Capacity: int64(100),
 					Values:   []string{"one", "two", "three", "four", "five", "six"},
@@ -1730,8 +1792,8 @@ func TestSDKServerUpdateList(t *testing.T) {
 		},
 		"update values above capacity": {
 			listName: "quux",
-			request: &beta.UpdateListRequest{
-				List: &beta.List{
+			request: &sdk.UpdateListRequest{
+				List: &sdk.List{
 					Name:     "quux",
 					Capacity: int64(4),
 					Values:   []string{"one", "two", "three", "four", "five", "six"},
@@ -1745,8 +1807,8 @@ func TestSDKServerUpdateList(t *testing.T) {
 		},
 		"update list not found (potential panic)": {
 			listName: "nonexistent",
-			request: &beta.UpdateListRequest{
-				List: &beta.List{
+			request: &sdk.UpdateListRequest{
+				List: &sdk.List{
 					Name:     "nonexistent",
 					Capacity: int64(100),
 				},
@@ -1806,7 +1868,7 @@ func TestSDKServerUpdateList(t *testing.T) {
 
 			// check initial value comes through
 			require.Eventually(t, func() bool {
-				list, err := sc.GetList(context.Background(), &beta.GetListRequest{Name: testCase.listName})
+				list, err := sc.GetList(context.Background(), &sdk.GetListRequest{Name: testCase.listName})
 				if testCase.listName == "nonexistent" {
 					return list == nil && err != nil
 				}
@@ -1816,15 +1878,15 @@ func TestSDKServerUpdateList(t *testing.T) {
 			// Update the List
 			_, err = sc.UpdateList(context.Background(), testCase.request)
 			if testCase.updateErr {
-				assert.Error(t, err)
+				require.Error(t, err)
 				cancel()
 				wg.Wait()
 				return
 			}
-			assert.NoError(t, err)
+			require.NoError(t, err)
 
-			got, err := sc.GetList(context.Background(), &beta.GetListRequest{Name: testCase.listName})
-			assert.NoError(t, err)
+			got, err := sc.GetList(context.Background(), &sdk.GetListRequest{Name: testCase.listName})
+			require.NoError(t, err)
 			assert.Equal(t, testCase.want.Values, got.GetValues())
 			assert.Equal(t, testCase.want.Capacity, got.GetCapacity())
 
@@ -1898,11 +1960,11 @@ func TestSDKServerGracefulTerminationInterrupt(t *testing.T) {
 		return true, &agonesv1.GameServerList{Items: []agonesv1.GameServer{*gs.DeepCopy()}}, nil
 	})
 	sc, err := defaultSidecar(m)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	sdkCtx := sc.NewSDKServerContext(ctx)
-	assert.NoError(t, sc.WaitForConnection(sdkCtx))
+	require.NoError(t, sc.WaitForConnection(sdkCtx))
 	sc.informerFactory.Start(sdkCtx.Done())
 	assert.True(t, cache.WaitForCacheSync(sdkCtx.Done(), sc.gameServerSynced))
 
@@ -1929,7 +1991,7 @@ func TestSDKServerGracefulTerminationInterrupt(t *testing.T) {
 	cancel()
 	// Assert ctx is cancelled and sdkCtx is not cancelled
 	assertContextCancelled(context.Canceled, 1*time.Second, ctx)
-	assert.NoError(t, sdkCtx.Err())
+	require.NoError(t, sdkCtx.Err())
 	//	Assert gs is still requestReady
 	assert.Equal(t, agonesv1.GameServerStateRequestReady, sc.gsState)
 	// gs Shutdown
@@ -1962,11 +2024,11 @@ func TestSDKServerGracefulTerminationShutdown(t *testing.T) {
 	})
 
 	sc, err := defaultSidecar(m)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	sdkCtx := sc.NewSDKServerContext(ctx)
-	assert.NoError(t, sc.WaitForConnection(sdkCtx))
+	require.NoError(t, sc.WaitForConnection(sdkCtx))
 	sc.informerFactory.Start(sdkCtx.Done())
 	assert.True(t, cache.WaitForCacheSync(sdkCtx.Done(), sc.gameServerSynced))
 
@@ -2025,7 +2087,7 @@ func TestSDKServerGracefulTerminationGameServerStateChannel(t *testing.T) {
 	})
 
 	sc, err := defaultSidecar(m)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
 	ctx := t.Context()
 	sdkCtx := sc.NewSDKServerContext(ctx)
@@ -2190,8 +2252,8 @@ func TestSDKServerUpdateListMaxCapacity(t *testing.T) {
 			require.True(t, cache.WaitForCacheSync(ctx.Done(), sc.gameServerSynced))
 			sc.gsWaitForSync.Done()
 
-			_, err = sc.UpdateList(ctx, &beta.UpdateListRequest{
-				List:       &beta.List{Name: "rooms", Capacity: testCase.capacity},
+			_, err = sc.UpdateList(ctx, &sdk.UpdateListRequest{
+				List:       &sdk.List{Name: "rooms", Capacity: testCase.capacity},
 				UpdateMask: &fieldmaskpb.FieldMask{Paths: []string{"capacity"}},
 			})
 
