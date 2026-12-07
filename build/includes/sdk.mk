@@ -155,7 +155,7 @@ run-sdk-conformance-no-build: ensure-build-sdk-image
 	wait $$CONFORMANCE_TEST_PID
 
 # Run SDK conformance test for a specific SDK_FOLDER
-run-sdk-conformance-test: TRIES=5
+run-sdk-conformance-test: TRIES ?= 5
 run-sdk-conformance-test: ensure-agones-sdk-image
 run-sdk-conformance-test: ensure-build-sdk-image
 	@echo "\n\n^^^ Building: $(SDK_FOLDER)\n\n"
@@ -167,7 +167,8 @@ run-sdk-conformance-test: ensure-build-sdk-image
 	done
 
 run-sdk-conformance-test-cpp:
-	$(MAKE) run-sdk-conformance-test SDK_FOLDER=cpp GRPC_PORT=9003 HTTP_PORT=9103
+	# Do not retry sanitized C++ conformance runs so nondeterministic ASan/UBSan failures are never masked.
+	$(MAKE) run-sdk-conformance-test SDK_FOLDER=cpp GRPC_PORT=9003 HTTP_PORT=9103 TRIES=1
 
 run-sdk-conformance-test-node:
 	# run with on-by-default (Beta) feature flags enabled. If running locally first run `SDK_FOLDER=node make test-sdk` to build dependencies.
