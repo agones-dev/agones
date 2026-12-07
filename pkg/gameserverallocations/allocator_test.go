@@ -946,10 +946,13 @@ func TestControllerAllocationUpdateWorkers(t *testing.T) {
 
 		updated := false
 		gs1 := &agonesv1.GameServer{
-			ObjectMeta: metav1.ObjectMeta{Name: "gs1"},
+			ObjectMeta: metav1.ObjectMeta{Name: "gs1", UID: "1", ResourceVersion: "1"},
+			Status:     agonesv1.GameServerStatus{State: agonesv1.GameServerStateReady},
 		}
 		key, err := cache.MetaNamespaceKeyFunc(gs1)
 		require.NoError(t, err)
+		// the informer has the GameServer, unchanged, so it can be put back.
+		require.NoError(t, m.AgonesInformerFactory.Agones().V1().GameServers().Informer().GetIndexer().Add(gs1.DeepCopy()))
 
 		_, ok := a.allocationCache.cache.Load(key)
 		assert.False(t, ok)

@@ -151,6 +151,26 @@ func (c *AllocationCache) AddGameServer(gs *agonesv1.GameServer) {
 	c.cache.Store(key, gs)
 }
 
+// RestoreGameServer puts a GameServer that was taken out of the cache for an allocation that failed back into the
+// cache, unless the informer has seen it change in the meantime. If it has, the informer's copy is used instead,
+// and only if it is still allocatable. A GameServer that has since been deleted is not put back.
+func (c *AllocationCache) RestoreGameServer(gs *agonesv1.GameServer) {
+	current, err := c.gameServerLister.GameServers(gs.ObjectMeta.Namespace).Get(gs.ObjectMeta.Name)
+	if err != nil || current.ObjectMeta.UID != gs.ObjectMeta.UID {
+		return
+	}
+	// the informer can be behind gs, if gs came from our own Update and the watch has not caught up yet.
+	if current.ObjectMeta.ResourceVersion != gs.ObjectMeta.ResourceVersion && current.ObjectMeta.Generation >= gs.ObjectMeta.Generation {
+		gs = current
+	}
+	if gs.IsBeingDeleted() || !c.matcher(gs) {
+		return
+	}
+	if key, ok := c.getKey(gs); ok {
+		c.cache.Store(key, gs)
+	}
+}
+
 // getGameServers returns a list of game servers in the cache.
 func (c *AllocationCache) getGameServers() []*agonesv1.GameServer {
 	length := c.cache.Len()

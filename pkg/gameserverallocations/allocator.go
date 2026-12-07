@@ -633,13 +633,19 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 			for {
 				select {
 				case res := <-updateQueue:
-					gs, err := c.applyAllocationToGameServer(ctx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
+					// stop if either the worker or the request is done, so an allocation the caller
+					// has given up on (e.g. while a Wasm plugin downloads) does not still go ahead.
+					reqCtx, cancel := context.WithCancel(ctx)
+					stop := context.AfterFunc(res.request.ctx, cancel)
+					gs, err := c.applyAllocationToGameServer(reqCtx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
+					stop()
+					cancel()
 					if err != nil {
 						if !k8serrors.IsConflict(err) {
 							// since we could not allocate, we should put it back as it was
 							// but not if it's a conflict, as the cache is no longer up to date, and
 							// we should wait for it to get updated with fresh info.
-							c.allocationCache.AddGameServer(res.original)
+							c.allocationCache.RestoreGameServer(res.original)
 						}
 						if goErrors.Is(err, ErrWasmPlugin) {
 							res.err = err
@@ -756,6 +762,10 @@ func (c *Allocator) applyWasmPolicy(ctx context.Context, wp *pluginsv1.WasmPolic
 	result := &agonesv1.GameServer{}
 	if err := json.Unmarshal(output, result); err != nil {
 		return nil, c.errs.Errorf("%w: could not unmarshal GameServer returned from function %q: %w", ErrWasmPlugin, wp.Function, err)
+	}
+	// valid JSON that is not a GameServer (e.g. null or {}) unmarshals without error.
+	if result.ObjectMeta.Name == "" && result.ObjectMeta.UID == "" {
+		return nil, c.errs.Errorf("%w: function %q did not return a GameServer", ErrWasmPlugin, wp.Function)
 	}
 
 	// the plugin cannot change which GameServer this is.

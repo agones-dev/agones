@@ -198,6 +198,14 @@ func TestAllocatorApplyAllocationToGameServerWasm(t *testing.T) {
 		}
 	})
 
+	t.Run("plugin must return a GameServer", func(t *testing.T) {
+		// allocateNone echoes its input, so a GameServer with no metadata comes back as JSON with no
+		// name or UID, like null, {} or an unrelated object would.
+		gs, err := a.applyWasmPolicy(ctx, gsa("allocateNone").Spec.Wasm, &agonesv1.GameServer{})
+		require.ErrorIs(t, err, ErrWasmPlugin)
+		assert.Nil(t, gs)
+	})
+
 	t.Run("feature gate is disabled", func(t *testing.T) {
 		require.NoError(t, utilruntime.ParseFeatures(string(utilruntime.FeatureWasmAllocation)+"=false"))
 		defer func() {
@@ -276,4 +284,47 @@ func TestAllocatorAllocateWasm(t *testing.T) {
 	assert.Equal(t, "session-1", allocated.Status.Metadata.Annotations["session"])
 	assert.Equal(t, []string{"session-2", "session-3"}, allocated.Status.Lists[wasmListName].Values)
 	assert.Equal(t, int32(1), updates.Load())
+}
+
+func TestAllocatorUpdateWorkersWasmRequestDone(t *testing.T) {
+	t.Parallel()
+
+	utilruntime.FeatureTestMutex.Lock()
+	defer utilruntime.FeatureTestMutex.Unlock()
+	require.NoError(t, utilruntime.ParseFeatures(string(utilruntime.FeatureWasmAllocation)+"=true"))
+
+	gsa := wasmFixtures(t)
+	a, m := newFakeAllocator()
+	a.wasmCache = wasmCache
+
+	updates := atomic.Int32{}
+	m.AgonesClient.AddReactor("update", "gameservers", func(action k8stesting.Action) (bool, k8sruntime.Object, error) {
+		updates.Add(1)
+		return true, action.(k8stesting.UpdateAction).GetObject(), nil
+	})
+
+	gs := wasmGameServer()
+	require.NoError(t, m.AgonesInformerFactory.Agones().V1().GameServers().Informer().GetIndexer().Add(gs.DeepCopy()))
+
+	// the caller has given up on the request, so the plugin is not run, and the GameServer is not allocated.
+	reqCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := response{
+		request:  request{gsa: gsa("allocate"), response: make(chan response, 1), ctx: reqCtx},
+		gs:       gs.DeepCopy(),
+		original: gs,
+	}
+
+	updateQueue := a.allocationUpdateWorkers(context.Background(), 1)
+	go func() {
+		updateQueue <- r
+	}()
+	r = <-r.request.response
+
+	require.ErrorIs(t, r.err, ErrWasmPlugin)
+	require.ErrorIs(t, r.err, context.Canceled)
+	assert.Equal(t, int32(0), updates.Load())
+	cached, ok := a.allocationCache.cache.Load(defaultNs + "/" + gs.ObjectMeta.Name)
+	require.True(t, ok)
+	assert.Equal(t, gs, cached)
 }
