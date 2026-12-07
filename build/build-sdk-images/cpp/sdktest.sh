@@ -15,4 +15,6 @@
 # limitations under the License.
 
 set -ex
+export ASAN_OPTIONS="${ASAN_OPTIONS:-halt_on_error=1}"
+export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 /go/src/agones.dev/agones/test/sdk/cpp/.build/.bin/cpp-simple
