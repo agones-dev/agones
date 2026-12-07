@@ -637,6 +637,10 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 					// has given up on (e.g. while a Wasm plugin downloads) does not still go ahead.
 					reqCtx, cancel := context.WithCancel(ctx)
 					stop := context.AfterFunc(res.request.ctx, cancel)
+					// AfterFunc calls cancel in its own goroutine, even if the request is already done.
+					if res.request.ctx.Err() != nil {
+						cancel()
+					}
 					gs, err := c.applyAllocationToGameServer(reqCtx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
 					stop()
 					cancel()

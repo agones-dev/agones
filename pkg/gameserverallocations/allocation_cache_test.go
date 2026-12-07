@@ -631,13 +631,28 @@ func TestAllocationCacheRestoreGameServer(t *testing.T) {
 			},
 			expected: func(_ *agonesv1.GameServer) *agonesv1.GameServer { return nil },
 		},
-		"informer is behind": {
+		// the informer's next event replaces it with the newer version.
+		"informer is behind at the same generation": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				return gs
+			},
+			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				return gs
+			},
+		},
+		"informer is behind at an older generation": {
 			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
 				gs.ObjectMeta.ResourceVersion = "4"
 				gs.ObjectMeta.Generation = 1
 				return gs
 			},
-			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer { return gs },
+			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				gs.ObjectMeta.Generation = 1
+				return gs
+			},
 		},
 	}
 
