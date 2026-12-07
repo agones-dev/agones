@@ -41,6 +41,7 @@ Libraries or applications that implement messaging systems.
 
 - [KubeStellar Console](https://github.com/kubestellar/console) - Multi-cluster Kubernetes dashboard with guided install missions, real-time fleet monitoring, and AI-assisted troubleshooting. Includes an [Agones install mission](https://console.kubestellar.io/missions/install-agones) for deploying and managing Agones across clusters.
 - [Minikube Agones Cluster](https://github.com/comerford/minikube-agones-cluster) - Automates the creation of a complete Kubernetes/Agones Cluster locally, using Xonotic as a sample gameserver. Intended to provide a local environment for developers which approximates a production Agones deployment.
+- [scrim](https://github.com/ponyo877/scrim) - Runs game servers built for Agones on plain Docker hosts, without Kubernetes, for local development, CI or a small deployment. The SDKs, GameServer, Fleet and FleetAutoscaler manifests and allocator clients work unchanged. Unofficial; its README states the Agones release and the features it is compatible with.
 
 ## Agones Guru on Gurubase
 - You can [Ask Agones Guru](https://gurubase.io/g/agones) for help. It is an Agones-focused AI designed to answer your questions.
