@@ -63,6 +63,7 @@ project(agones VERSION ${AGONES_VERSION} HOMEPAGE_URL https://github.com/agones-
 # Options
 option(AGONES_FORCE_GRPC_VERSION "Build Agones C++ SDK only with supported gRPC version" ON)
 option(AGONES_CLANG_FORMAT "Apply clang-format (if found) as a pre-build step" OFF)
+option(AGONES_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer for Agones SDK" OFF)
 
 # Prerequisities
 # [markmandel] - not 100% sure what include(CMakeFindDependencyMacro) does, but it solves the building issue.
@@ -123,6 +124,12 @@ endif()
 
 add_library(${PROJECT_NAME} STATIC ${ALL_FILES})
 target_link_libraries(${PROJECT_NAME} PUBLIC protobuf::libprotobuf gRPC::grpc++_unsecure)
+
+if(AGONES_ENABLE_SANITIZERS)
+  set(AGONES_SANITIZER_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+  target_compile_options(${PROJECT_NAME} PRIVATE ${AGONES_SANITIZER_FLAGS})
+  target_link_options(${PROJECT_NAME} PRIVATE ${AGONES_SANITIZER_FLAGS})
+endif()
 
 target_include_directories(${PROJECT_NAME} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>

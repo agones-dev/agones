@@ -15,8 +15,9 @@ ARG BASE_IMAGE=agones-build-sdk-base:latest
 FROM $BASE_IMAGE
 
 RUN apt-get --allow-releaseinfo-change update && \
-    apt-get install -y zip wget clang-format && \
-    apt-get clean
+    apt-get install -y zip wget clang clang-format && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /go/src/agones.dev/agones
 
