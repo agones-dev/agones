@@ -572,6 +572,111 @@ func TestAllocatorRunCacheSync(t *testing.T) {
 	assertCacheEntries(0)
 }
 
+func TestAllocationCacheRestoreGameServer(t *testing.T) {
+	t.Parallel()
+
+	original := &agonesv1.GameServer{
+		ObjectMeta: metav1.ObjectMeta{Name: "gs1", Namespace: defaultNs, UID: "1", ResourceVersion: "5", Generation: 2},
+		Status:     agonesv1.GameServerStatus{State: agonesv1.GameServerStateReady},
+	}
+	now := metav1.Now()
+
+	fixtures := map[string]struct {
+		// current is what the informer has for the GameServer, nil if it has been deleted.
+		current  func(gs *agonesv1.GameServer) *agonesv1.GameServer
+		expected func(gs *agonesv1.GameServer) *agonesv1.GameServer
+	}{
+		"unchanged": {
+			current:  func(gs *agonesv1.GameServer) *agonesv1.GameServer { return gs },
+			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer { return gs },
+		},
+		"deleted": {
+			current:  func(_ *agonesv1.GameServer) *agonesv1.GameServer { return nil },
+			expected: func(_ *agonesv1.GameServer) *agonesv1.GameServer { return nil },
+		},
+		"replaced by a GameServer with the same name": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.UID = "2"
+				gs.ObjectMeta.ResourceVersion = "9"
+				return gs
+			},
+			expected: func(_ *agonesv1.GameServer) *agonesv1.GameServer { return nil },
+		},
+		"updated at the same generation": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "6"
+				gs.ObjectMeta.Labels = map[string]string{"foo": "bar"}
+				return gs
+			},
+			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "6"
+				gs.ObjectMeta.Labels = map[string]string{"foo": "bar"}
+				return gs
+			},
+		},
+		"no longer allocatable": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "6"
+				gs.ObjectMeta.Generation = 3
+				gs.Status.State = agonesv1.GameServerStateUnhealthy
+				return gs
+			},
+			expected: func(_ *agonesv1.GameServer) *agonesv1.GameServer { return nil },
+		},
+		"being deleted": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "6"
+				gs.ObjectMeta.DeletionTimestamp = &now
+				return gs
+			},
+			expected: func(_ *agonesv1.GameServer) *agonesv1.GameServer { return nil },
+		},
+		// the informer's next event replaces it with the newer version.
+		"informer is behind at the same generation": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				return gs
+			},
+			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				return gs
+			},
+		},
+		"informer is behind at an older generation": {
+			current: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				gs.ObjectMeta.Generation = 1
+				return gs
+			},
+			expected: func(gs *agonesv1.GameServer) *agonesv1.GameServer {
+				gs.ObjectMeta.ResourceVersion = "4"
+				gs.ObjectMeta.Generation = 1
+				return gs
+			},
+		},
+	}
+
+	for k, v := range fixtures {
+		t.Run(k, func(t *testing.T) {
+			cache, m := newFakeAllocationCache()
+			if current := v.current(original.DeepCopy()); current != nil {
+				require.NoError(t, m.AgonesInformerFactory.Agones().V1().GameServers().Informer().GetIndexer().Add(current))
+			}
+
+			cache.RestoreGameServer(original.DeepCopy())
+
+			cached, ok := cache.cache.Load(defaultNs + "/gs1")
+			expected := v.expected(original.DeepCopy())
+			if expected == nil {
+				assert.False(t, ok)
+				return
+			}
+			require.True(t, ok)
+			assert.Equal(t, expected, cached)
+		})
+	}
+}
+
 func newFakeAllocationCache() (*AllocationCache, agtesting.Mocks) {
 	m := agtesting.NewMocks()
 	cache := NewAllocationCache(m.AgonesInformerFactory.Agones().V1().GameServers(), gameservers.NewPerNodeCounter(m.KubeInformerFactory, m.AgonesInformerFactory), healthcheck.NewHandler())
