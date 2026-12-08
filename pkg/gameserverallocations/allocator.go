@@ -633,17 +633,7 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 			for {
 				select {
 				case res := <-updateQueue:
-					// stop if either the worker or the request is done, so an allocation the caller
-					// has given up on (e.g. while a Wasm plugin downloads) does not still go ahead.
-					reqCtx, cancel := context.WithCancel(ctx)
-					stop := context.AfterFunc(res.request.ctx, cancel)
-					// AfterFunc calls cancel in its own goroutine, even if the request is already done.
-					if res.request.ctx.Err() != nil {
-						cancel()
-					}
-					gs, err := c.applyAllocationToGameServer(reqCtx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
-					stop()
-					cancel()
+					gs, err := c.applyAllocationForRequest(ctx, res)
 					if err != nil {
 						if !k8serrors.IsConflict(err) {
 							// since we could not allocate, we should put it back as it was
@@ -651,9 +641,8 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 							// we should wait for it to get updated with fresh info.
 							c.allocationCache.RestoreGameServer(res.original)
 						}
-						if goErrors.Is(err, ErrWasmPlugin) {
-							res.err = err
-						} else {
+						res.err = err
+						if !goErrors.Is(err, ErrWasmPlugin) {
 							res.err = ErrGameServerUpdateConflict
 						}
 					} else {
@@ -671,6 +660,15 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 	}
 
 	return updateQueue
+}
+
+// applyAllocationForRequest applies the allocation, stopping if either the request or the worker is done,
+// so an allocation the caller has given up on (e.g. while a Wasm plugin downloads) does not still go ahead.
+func (c *Allocator) applyAllocationForRequest(ctx context.Context, res response) (*agonesv1.GameServer, error) {
+	reqCtx, cancel := context.WithCancel(res.request.ctx)
+	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	return c.applyAllocationToGameServer(reqCtx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
 }
 
 // tryRespondWithError attempts to send an error response without blocking
