@@ -242,6 +242,293 @@ namespace Agones
         }
         #endregion
 
+        #region Counters and Lists Public Methods
+
+        private struct CounterUpdateRequest
+        {
+            public long countDiff;
+        }
+
+        private struct CounterSetRequest
+        {
+            public long count;
+        }
+
+        private struct CounterSetCapacityRequest
+        {
+            public long capacity;
+        }
+
+        private struct ListSetCapacityRequest
+        {
+            public long capacity;
+        }
+
+        private struct ListUpdateValuesRequest
+        {
+            public string value;
+        }
+
+        /// <summary>
+        /// GetCounterCount returns the Count for a Counter, given the Counter's key (name).
+        /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The Counter's key (name)</param>
+        /// <returns>The Counter's count</returns>
+        public async Task<long> GetCounterCount(string key)
+        {
+            var data = await GetResource($"/counters/{key}");
+            return ParseLong(data, "count");
+        }
+
+        /// <summary>
+        /// IncrementCounter increases a Counter by the given nonnegative integer amount.
+        /// Will execute the increment operation against the current CRD value. Will max at max(int64).
+        /// Returns false if the key was not predefined in the GameServer resource on creation, or if
+        /// the count is at the current capacity (to the latest knowledge of the SDK), and no increment
+        /// will occur. An amount of zero only checks that the Counter exists.
+        ///
+        /// Note: A potential race condition here is that if count values are set from both the SDK and
+        /// through the K8s API (Allocation or otherwise), since the SDK append operation back to the CRD
+        /// value is batched asynchronous any value incremented past the capacity will be silently truncated.
+        /// </summary>
+        /// <param name="key">The Counter's key (name)</param>
+        /// <param name="amount">The nonnegative amount to increment by</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown if amount is negative.</exception>
+        public async Task<bool> IncrementCounter(string key, long amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount), amount,
+                    $"IncrementCounter amount must be a positive number, found {amount}");
+            }
+
+            return await UpdateCounterDiff(key, amount);
+        }
+
+        /// <summary>
+        /// DecrementCounter decreases the current count by the given nonnegative integer amount.
+        /// The Counter will not go below 0. Will execute the decrement operation against the current CRD value.
+        /// Returns false if the key was not predefined in the GameServer resource on creation, or if the
+        /// resulting count would be below zero (to the latest knowledge of the SDK), and no decrement will
+        /// occur. An amount of zero only checks that the Counter exists.
+        /// </summary>
+        /// <param name="key">The Counter's key (name)</param>
+        /// <param name="amount">The nonnegative amount to decrement by</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        /// <exception cref="ArgumentOutOfRangeException">Thrown if amount is negative.</exception>
+        public async Task<bool> DecrementCounter(string key, long amount)
+        {
+            if (amount < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(amount), amount,
+                    $"DecrementCounter amount must be a positive number, found {amount}");
+            }
+
+            return await UpdateCounterDiff(key, -amount);
+        }
+
+        /// <summary>
+        /// SetCounterCount sets a count to the given value. Use with care, as this will
+        /// overwrite any previous invocations’ value. Cannot be greater than Capacity.
+        /// </summary>
+        /// <param name="key">The Counter's key (name)</param>
+        /// <param name="amount">The new count</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        public async Task<bool> SetCounterCount(string key, long amount)
+        {
+            string json = JsonUtility.ToJson(new CounterSetRequest { count = amount });
+            return await requestSender.SendRequestAsync($"/counters/{key}", json, "PATCH")
+                .ContinueWith(task => task.Result.ok);
+        }
+
+        /// <summary>
+        /// GetCounterCapacity returns the Capacity for a Counter, given the Counter's key (name).
+        /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The Counter's key (name)</param>
+        /// <returns>The Counter's capacity</returns>
+        public async Task<long> GetCounterCapacity(string key)
+        {
+            var data = await GetResource($"/counters/{key}");
+            return ParseLong(data, "capacity");
+        }
+
+        /// <summary>
+        /// SetCounterCapacity sets the capacity for the given Counter.
+        /// A capacity of 0 is no capacity.
+        /// </summary>
+        /// <param name="key">The Counter's key (name)</param>
+        /// <param name="amount">The new capacity</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        public async Task<bool> SetCounterCapacity(string key, long amount)
+        {
+            string json = JsonUtility.ToJson(new CounterSetCapacityRequest { capacity = amount });
+            return await requestSender.SendRequestAsync($"/counters/{key}", json, "PATCH")
+                .ContinueWith(task => task.Result.ok);
+        }
+
+        /// <summary>
+        /// GetListCapacity returns the Capacity for a List, given the List's key (name).
+        /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <returns>The List's capacity</returns>
+        public async Task<long> GetListCapacity(string key)
+        {
+            var data = await GetResource($"/lists/{key}");
+            return ParseLong(data, "capacity");
+        }
+
+        /// <summary>
+        /// SetListCapacity sets the capacity for a given List. Capacity must be between 0 and 1000.
+        /// Always returns false if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <param name="amount">The new capacity</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        public async Task<bool> SetListCapacity(string key, long amount)
+        {
+            string json = JsonUtility.ToJson(new ListSetCapacityRequest { capacity = amount });
+            return await requestSender.SendRequestAsync($"/lists/{key}", json, "PATCH")
+                .ContinueWith(task => task.Result.ok);
+        }
+
+        /// <summary>
+        /// ListContains returns if a string exists in a List's values list, given the List's key
+        /// and the string value. Search is case-sensitive.
+        /// Always returns false if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <param name="value">The value to search for</param>
+        /// <returns>True if the value is found in the List</returns>
+        public async Task<bool> ListContains(string key, string value)
+        {
+            var values = await GetListValues(key);
+            return values.Contains(value);
+        }
+
+        /// <summary>
+        /// GetListLength returns the length of the Values list for a List, given the List's key (name).
+        /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <returns>The length of the List's values array</returns>
+        public async Task<int> GetListLength(string key)
+        {
+            var values = await GetListValues(key);
+            return values.Count;
+        }
+
+        /// <summary>
+        /// GetListValues returns the Values for a List, given the List's key (name).
+        /// Always returns an empty list if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <returns>The List's values array</returns>
+        public async Task<List<string>> GetListValues(string key)
+        {
+            var data = await GetResource($"/lists/{key}");
+            if (data == null
+                || !data.TryGetValue("values", out object listObject)
+                || listObject is not List<object> list)
+            {
+                return new List<string>();
+            }
+
+            return list.OfType<string>().ToList();
+        }
+
+        /// <summary>
+        /// AppendListValue appends a string to a List's values list, given the List's key (name)
+        /// and the string value. Returns false if the string already exists in the list.
+        /// Always returns false if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <param name="value">The value to append</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        public async Task<bool> AppendListValue(string key, string value)
+        {
+            string json = JsonUtility.ToJson(new ListUpdateValuesRequest { value = value });
+            return await requestSender.SendRequestAsync($"/lists/{key}:addValue", json)
+                .ContinueWith(task => task.Result.ok);
+        }
+
+        /// <summary>
+        /// DeleteListValue removes a string from a List's values list, given the List's key (name)
+        /// and the string value. Returns false if the string does not exist in the list.
+        /// Always returns false if the key was not predefined in the GameServer resource on creation.
+        /// </summary>
+        /// <param name="key">The List's key (name)</param>
+        /// <param name="value">The value to remove</param>
+        /// <returns>
+        /// A task that represents the asynchronous operation and returns true if the request was successful.
+        /// </returns>
+        public async Task<bool> DeleteListValue(string key, string value)
+        {
+            string json = JsonUtility.ToJson(new ListUpdateValuesRequest { value = value });
+            return await requestSender.SendRequestAsync($"/lists/{key}:removeValue", json)
+                .ContinueWith(task => task.Result.ok);
+        }
+
+        #endregion
+
+        #region Counters and Lists Private Methods
+
+        private async Task<bool> UpdateCounterDiff(string key, long countDiff)
+        {
+            if (countDiff == 0)
+            {
+                // The SDK server rejects an update with no changes, so only check the Counter exists.
+                return await requestSender.SendRequestAsync($"/counters/{key}", "{}", UnityWebRequest.kHttpVerbGET)
+                    .ContinueWith(task => task.Result.ok);
+            }
+
+            string json = JsonUtility.ToJson(new CounterUpdateRequest { countDiff = countDiff });
+            return await requestSender.SendRequestAsync($"/counters/{key}", json, "PATCH")
+                .ContinueWith(task => task.Result.ok);
+        }
+
+        private async Task<Dictionary<string, object>> GetResource(string api)
+        {
+            var result = await requestSender.SendRequestAsync(api, "{}", UnityWebRequest.kHttpVerbGET);
+            if (!result.ok)
+            {
+                return null;
+            }
+
+            return Json.Deserialize(result.json) as Dictionary<string, object>;
+        }
+
+        // int64 fields are serialized as JSON strings by the SDK server's REST gateway.
+        private static long ParseLong(Dictionary<string, object> data, string field)
+        {
+            if (data == null
+                || !data.TryGetValue(field, out object valueObject)
+                || valueObject is not string valueString
+                || !long.TryParse(valueString, out long value))
+            {
+                return 0;
+            }
+
+            return value;
+        }
+
+        #endregion
+
         #region AgonesRestClient Private Methods
 
         private void NotifyWatchUpdates(GameServer gs)
