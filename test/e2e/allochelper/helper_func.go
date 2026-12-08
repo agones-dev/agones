@@ -40,6 +40,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -313,6 +314,12 @@ func GetAllocatorClient(ctx context.Context, t *testing.T, framework *e2e.Framew
 	if err != nil {
 		return nil, err
 	}
+
+	dialOpts = append(dialOpts, grpc.WithKeepaliveParams(keepalive.ClientParameters{
+		Time:                10 * time.Second,
+		Timeout:             5 * time.Second,
+		PermitWithoutStream: false,
+	}))
 
 	conn, err := grpc.NewClient(requestURL, dialOpts...)
 	require.NoError(t, err, "Failed grpc.NewClient")
