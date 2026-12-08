@@ -18,6 +18,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	goErrors "errors"
 	"fmt"
 	"maps"
@@ -30,6 +31,7 @@ import (
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	allocationv1 "agones.dev/agones/pkg/apis/allocation/v1"
 	multiclusterv1 "agones.dev/agones/pkg/apis/multicluster/v1"
+	pluginsv1 "agones.dev/agones/pkg/apis/plugins/v1"
 	getterv1 "agones.dev/agones/pkg/client/clientset/versioned/typed/agones/v1"
 	multiclusterinformerv1 "agones.dev/agones/pkg/client/informers/externalversions/multicluster/v1"
 	multiclusterlisterv1 "agones.dev/agones/pkg/client/listers/multicluster/v1"
@@ -37,6 +39,7 @@ import (
 	"agones.dev/agones/pkg/util/errors"
 	"agones.dev/agones/pkg/util/logfields"
 	"agones.dev/agones/pkg/util/runtime"
+	"agones.dev/agones/pkg/util/wasm"
 	"github.com/sirupsen/logrus"
 	"go.opencensus.io/tag"
 	"google.golang.org/grpc"
@@ -69,6 +72,8 @@ var (
 	ErrTotalTimeoutExceeded = status.Errorf(codes.DeadlineExceeded, "remote allocation total timeout exceeded")
 	// ErrGameServerUpdateConflict is returned when the game server selected for applying the allocation cannot be updated
 	ErrGameServerUpdateConflict = errs.New("could not update the selected GameServer")
+	// ErrWasmPlugin is returned when the Wasm plugin for an allocation could not be run, or returned an invalid result
+	ErrWasmPlugin = errs.New("could not apply the Wasm plugin to the selected GameServer")
 )
 
 const (
@@ -116,6 +121,7 @@ type Allocator struct {
 	totalRemoteAllocationTimeout time.Duration
 	batchWaitTime                time.Duration
 	listMaxCapacity              int64
+	wasmCache                    *wasm.Cache
 	errs                         *errors.Errors
 }
 
@@ -130,13 +136,19 @@ type request struct {
 type response struct {
 	request request
 	gs      *agonesv1.GameServer
-	err     error
+	// original is the GameServer as it is in the allocation cache, which is never modified, so it can be put back
+	// in the cache if the allocation fails.
+	original *agonesv1.GameServer
+	err      error
 }
 
 // NewAllocator creates an instance of Allocator
 func NewAllocator(policyInformer multiclusterinformerv1.GameServerAllocationPolicyInformer, secretInformer informercorev1.SecretInformer, gameServerGetter getterv1.GameServersGetter,
 	kubeClient kubernetes.Interface, allocationCache *AllocationCache, remoteAllocationTimeout time.Duration, totalRemoteAllocationTimeout time.Duration, batchWaitTime time.Duration,
-	listMaxCapacity int64) *Allocator {
+	listMaxCapacity int64, wasmCacheSize int) *Allocator {
+	wasmCache, err := wasm.NewCache(wasmCacheSize)
+	runtime.Must(err)
+
 	ah := &Allocator{
 		pendingRequests:              make(chan request, maxBatchQueue),
 		allocationPolicyLister:       policyInformer.Lister(),
@@ -147,6 +159,7 @@ func NewAllocator(policyInformer multiclusterinformerv1.GameServerAllocationPoli
 		allocationCache:              allocationCache,
 		batchWaitTime:                batchWaitTime,
 		listMaxCapacity:              listMaxCapacity,
+		wasmCache:                    wasmCache,
 		remoteAllocationTimeout:      remoteAllocationTimeout,
 		totalRemoteAllocationTimeout: totalRemoteAllocationTimeout,
 		remoteAllocationCallback: func(ctx context.Context, endpoint string, dialOpts grpc.DialOption, request *pb.AllocationRequest) (*pb.AllocationResponse, error) {
@@ -279,7 +292,10 @@ func (c *Allocator) allocateFromLocalCluster(ctx context.Context, gsa *allocatio
 	})
 
 	if err != nil && !goErrors.Is(err, ErrNoGameServer) && !goErrors.Is(err, ErrConflictInGameServerSelection) {
-		c.allocationCache.Resync()
+		// a Wasm plugin failure leaves the GameServer unchanged in the cache, so there is nothing to resync.
+		if !goErrors.Is(err, ErrWasmPlugin) {
+			c.allocationCache.Resync()
+		}
 		return nil, err
 	}
 
@@ -591,7 +607,7 @@ func (c *Allocator) ListenAndAllocate(ctx context.Context, updateWorkerCount int
 				continue
 			}
 
-			updateQueue <- response{request: req, gs: gs.DeepCopy(), err: nil}
+			updateQueue <- response{request: req, gs: gs.DeepCopy(), original: gs, err: nil}
 
 		case <-ctx.Done():
 			return
@@ -617,15 +633,18 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 			for {
 				select {
 				case res := <-updateQueue:
-					gs, err := c.applyAllocationToGameServer(ctx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
+					gs, err := c.applyAllocationForRequest(ctx, res)
 					if err != nil {
 						if !k8serrors.IsConflict(err) {
-							// since we could not allocate, we should put it back
+							// since we could not allocate, we should put it back as it was
 							// but not if it's a conflict, as the cache is no longer up to date, and
 							// we should wait for it to get updated with fresh info.
-							c.allocationCache.AddGameServer(gs)
+							c.allocationCache.RestoreGameServer(res.original)
 						}
-						res.err = ErrGameServerUpdateConflict
+						res.err = err
+						if !goErrors.Is(err, ErrWasmPlugin) {
+							res.err = ErrGameServerUpdateConflict
+						}
 					} else {
 						// put the GameServer back into the cache, so it's immediately around for re-allocation
 						c.allocationCache.AddGameServer(gs)
@@ -641,6 +660,15 @@ func (c *Allocator) allocationUpdateWorkers(ctx context.Context, workerCount int
 	}
 
 	return updateQueue
+}
+
+// applyAllocationForRequest applies the allocation, stopping if either the request or the worker is done,
+// so an allocation the caller has given up on (e.g. while a Wasm plugin downloads) does not still go ahead.
+func (c *Allocator) applyAllocationForRequest(ctx context.Context, res response) (*agonesv1.GameServer, error) {
+	reqCtx, cancel := context.WithCancel(res.request.ctx)
+	defer cancel()
+	defer context.AfterFunc(ctx, cancel)()
+	return c.applyAllocationToGameServer(reqCtx, res.request.gsa.Spec.MetaPatch, res.gs, res.request.gsa)
 }
 
 // tryRespondWithError attempts to send an error response without blocking
@@ -692,6 +720,13 @@ func (c *Allocator) applyAllocationToGameServer(ctx context.Context, mp allocati
 		}
 	}
 
+	if gsa.Spec.Wasm != nil {
+		gs, err = c.applyWasmPolicy(ctx, gsa.Spec.Wasm, gs)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	gsUpdate, updateErr := c.gameServerGetter.GameServers(gs.ObjectMeta.Namespace).Update(ctx, gs, metav1.UpdateOptions{})
 	if updateErr != nil {
 		return gsUpdate, updateErr
@@ -707,6 +742,55 @@ func (c *Allocator) applyAllocationToGameServer(ctx context.Context, mp allocati
 	c.recorder.Event(gsUpdate, corev1.EventTypeNormal, string(gsUpdate.Status.State), "Allocated")
 
 	return gsUpdate, updateErr
+}
+
+// applyWasmPolicy passes the GameServer to the Wasm plugin, and returns the GameServer that the plugin returned.
+// The identity of the GameServer cannot be changed by the plugin, and it will always be Allocated.
+func (c *Allocator) applyWasmPolicy(ctx context.Context, wp *pluginsv1.WasmPolicy, gs *agonesv1.GameServer) (*agonesv1.GameServer, error) {
+	if !runtime.FeatureEnabled(runtime.FeatureWasmAllocation) {
+		return nil, c.errs.Errorf("%w: feature flag %s is not enabled", ErrWasmPlugin, runtime.FeatureWasmAllocation)
+	}
+
+	input, err := json.Marshal(gs)
+	if err != nil {
+		return nil, c.errs.Errorf("%w: could not marshal GameServer: %w", ErrWasmPlugin, err)
+	}
+
+	output, err := c.wasmCache.Call(ctx, wp, input)
+	if err != nil {
+		return nil, c.errs.Errorf("%w: %w", ErrWasmPlugin, err)
+	}
+
+	result := &agonesv1.GameServer{}
+	if err := json.Unmarshal(output, result); err != nil {
+		return nil, c.errs.Errorf("%w: could not unmarshal GameServer returned from function %q: %w", ErrWasmPlugin, wp.Function, err)
+	}
+	// valid JSON that is not a GameServer (e.g. null or {}) unmarshals without error.
+	if result.ObjectMeta.Name == "" && result.ObjectMeta.UID == "" {
+		return nil, c.errs.Errorf("%w: function %q did not return a GameServer", ErrWasmPlugin, wp.Function)
+	}
+
+	// the plugin cannot change which GameServer this is.
+	result.TypeMeta = gs.TypeMeta
+	result.ObjectMeta.Name = gs.ObjectMeta.Name
+	result.ObjectMeta.GenerateName = gs.ObjectMeta.GenerateName
+	result.ObjectMeta.Namespace = gs.ObjectMeta.Namespace
+	result.ObjectMeta.UID = gs.ObjectMeta.UID
+	result.ObjectMeta.ResourceVersion = gs.ObjectMeta.ResourceVersion
+	result.ObjectMeta.Generation = gs.ObjectMeta.Generation
+	result.ObjectMeta.CreationTimestamp = gs.ObjectMeta.CreationTimestamp
+	result.ObjectMeta.DeletionTimestamp = gs.ObjectMeta.DeletionTimestamp
+	result.ObjectMeta.DeletionGracePeriodSeconds = gs.ObjectMeta.DeletionGracePeriodSeconds
+	result.ObjectMeta.ManagedFields = gs.ObjectMeta.ManagedFields
+
+	// and it is always allocated.
+	if result.ObjectMeta.Annotations == nil {
+		result.ObjectMeta.Annotations = map[string]string{}
+	}
+	result.ObjectMeta.Annotations[LastAllocatedAnnotationKey] = gs.ObjectMeta.Annotations[LastAllocatedAnnotationKey]
+	result.Status.State = agonesv1.GameServerStateAllocated
+
+	return result, nil
 }
 
 // Retry retries fn based on backoff provided.
@@ -725,7 +809,7 @@ func Retry(backoff wait.Backoff, fn func() error) error {
 		switch {
 		case err == nil:
 			return true, nil
-		case goErrors.Is(err, ErrNoGameServer), goErrors.Is(err, ErrTotalTimeoutExceeded):
+		case goErrors.Is(err, ErrNoGameServer), goErrors.Is(err, ErrTotalTimeoutExceeded), goErrors.Is(err, ErrWasmPlugin):
 			return true, err
 		default:
 			lastConflictErr = err
