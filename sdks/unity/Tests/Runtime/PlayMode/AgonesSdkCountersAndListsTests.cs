@@ -39,6 +39,8 @@ namespace Tests.Runtime.Agones
         public IEnumerator UnitySetUp()
         {
             sut = new GameObject().AddComponent<AgonesSdk>();
+            // Stop Start() from launching health checks, which would also call the spy.
+            sut.healthEnabled = false;
             spy = new SpyRequestSender();
             sut.requestSender = spy;
             yield return null;
@@ -272,6 +274,38 @@ namespace Tests.Runtime.Agones
             var task = sut.DeleteListValue("players", "missing");
             yield return AwaitTask(task);
             Assert.IsFalse(task.Result);
+        }
+
+        [UnityTest]
+        public IEnumerator CounterMethods_ShouldEscapeKey()
+        {
+            var task = sut.SetCounterCount("rooms#1", 5);
+            yield return AwaitTask(task);
+            AssertLastRequest("/counters/rooms%231", "{\"count\":5}", "PATCH");
+
+            var zero = sut.IncrementCounter("rooms?x", 0);
+            yield return AwaitTask(zero);
+            AssertLastRequest("/counters/rooms%3Fx", "{}", UnityWebRequest.kHttpVerbGET);
+
+            var get = sut.GetCounterCount("a/b");
+            yield return AwaitTask(get);
+            AssertLastRequest("/counters/a%2Fb", "{}", UnityWebRequest.kHttpVerbGET);
+        }
+
+        [UnityTest]
+        public IEnumerator ListMethods_ShouldEscapeKey()
+        {
+            var append = sut.AppendListValue("players #1", "test123");
+            yield return AwaitTask(append);
+            AssertLastRequest("/lists/players%20%231:addValue", "{\"value\":\"test123\"}", UnityWebRequest.kHttpVerbPOST);
+
+            var delete = sut.DeleteListValue("players?x", "test123");
+            yield return AwaitTask(delete);
+            AssertLastRequest("/lists/players%3Fx:removeValue", "{\"value\":\"test123\"}", UnityWebRequest.kHttpVerbPOST);
+
+            var values = sut.GetListValues("players#1");
+            yield return AwaitTask(values);
+            AssertLastRequest("/lists/players%231", "{}", UnityWebRequest.kHttpVerbGET);
         }
 
         private void AssertLastRequest(string api, string json, string method)

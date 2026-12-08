@@ -277,7 +277,7 @@ namespace Agones
         /// <returns>The Counter's count</returns>
         public async Task<long> GetCounterCount(string key)
         {
-            var data = await GetResource($"/counters/{key}");
+            var data = await GetResource(CounterPath(key));
             return ParseLong(data, "count");
         }
 
@@ -345,7 +345,7 @@ namespace Agones
         public async Task<bool> SetCounterCount(string key, long amount)
         {
             string json = JsonUtility.ToJson(new CounterSetRequest { count = amount });
-            return await requestSender.SendRequestAsync($"/counters/{key}", json, "PATCH")
+            return await requestSender.SendRequestAsync(CounterPath(key), json, "PATCH")
                 .ContinueWith(task => task.Result.ok);
         }
 
@@ -357,7 +357,7 @@ namespace Agones
         /// <returns>The Counter's capacity</returns>
         public async Task<long> GetCounterCapacity(string key)
         {
-            var data = await GetResource($"/counters/{key}");
+            var data = await GetResource(CounterPath(key));
             return ParseLong(data, "capacity");
         }
 
@@ -373,7 +373,7 @@ namespace Agones
         public async Task<bool> SetCounterCapacity(string key, long amount)
         {
             string json = JsonUtility.ToJson(new CounterSetCapacityRequest { capacity = amount });
-            return await requestSender.SendRequestAsync($"/counters/{key}", json, "PATCH")
+            return await requestSender.SendRequestAsync(CounterPath(key), json, "PATCH")
                 .ContinueWith(task => task.Result.ok);
         }
 
@@ -385,7 +385,7 @@ namespace Agones
         /// <returns>The List's capacity</returns>
         public async Task<long> GetListCapacity(string key)
         {
-            var data = await GetResource($"/lists/{key}");
+            var data = await GetResource(ListPath(key));
             return ParseLong(data, "capacity");
         }
 
@@ -401,7 +401,7 @@ namespace Agones
         public async Task<bool> SetListCapacity(string key, long amount)
         {
             string json = JsonUtility.ToJson(new ListSetCapacityRequest { capacity = amount });
-            return await requestSender.SendRequestAsync($"/lists/{key}", json, "PATCH")
+            return await requestSender.SendRequestAsync(ListPath(key), json, "PATCH")
                 .ContinueWith(task => task.Result.ok);
         }
 
@@ -439,7 +439,7 @@ namespace Agones
         /// <returns>The List's values array</returns>
         public async Task<List<string>> GetListValues(string key)
         {
-            var data = await GetResource($"/lists/{key}");
+            var data = await GetResource(ListPath(key));
             if (data == null
                 || !data.TryGetValue("values", out object listObject)
                 || listObject is not List<object> list)
@@ -463,7 +463,7 @@ namespace Agones
         public async Task<bool> AppendListValue(string key, string value)
         {
             string json = JsonUtility.ToJson(new ListUpdateValuesRequest { value = value });
-            return await requestSender.SendRequestAsync($"/lists/{key}:addValue", json)
+            return await requestSender.SendRequestAsync(ListPath(key) + ":addValue", json)
                 .ContinueWith(task => task.Result.ok);
         }
 
@@ -480,7 +480,7 @@ namespace Agones
         public async Task<bool> DeleteListValue(string key, string value)
         {
             string json = JsonUtility.ToJson(new ListUpdateValuesRequest { value = value });
-            return await requestSender.SendRequestAsync($"/lists/{key}:removeValue", json)
+            return await requestSender.SendRequestAsync(ListPath(key) + ":removeValue", json)
                 .ContinueWith(task => task.Result.ok);
         }
 
@@ -493,14 +493,19 @@ namespace Agones
             if (countDiff == 0)
             {
                 // The SDK server rejects an update with no changes, so only check the Counter exists.
-                return await requestSender.SendRequestAsync($"/counters/{key}", "{}", UnityWebRequest.kHttpVerbGET)
+                return await requestSender.SendRequestAsync(CounterPath(key), "{}", UnityWebRequest.kHttpVerbGET)
                     .ContinueWith(task => task.Result.ok);
             }
 
             string json = JsonUtility.ToJson(new CounterUpdateRequest { countDiff = countDiff });
-            return await requestSender.SendRequestAsync($"/counters/{key}", json, "PATCH")
+            return await requestSender.SendRequestAsync(CounterPath(key), json, "PATCH")
                 .ContinueWith(task => task.Result.ok);
         }
+
+        // Counter and List keys may contain URI delimiters such as '#' or '?', so escape them.
+        private static string CounterPath(string key) => "/counters/" + Uri.EscapeDataString(key);
+
+        private static string ListPath(string key) => "/lists/" + Uri.EscapeDataString(key);
 
         private async Task<Dictionary<string, object>> GetResource(string api)
         {
