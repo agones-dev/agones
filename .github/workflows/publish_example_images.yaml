@@ -55,6 +55,7 @@ jobs:
             crd-client
             custom-controller
             supertuxkart
+            xonotic
           )
           # Registry paths must be lowercase.
           registry="ghcr.io/${GITHUB_REPOSITORY,,}/examples"
