@@ -10,6 +10,7 @@ Check the [Client SDK Documentation]({{< relref "_index.md" >}}) for more detail
 
 ## SDK Functionality
 
+{{% feature expiryVersion="1.63.0" %}}
 | Area                 | Action                   | Implemented                   |
 |----------------------|--------------------------|-------------------------------|
 | Lifecycle            | Ready                    | ✔️                            |
@@ -34,6 +35,39 @@ Check the [Client SDK Documentation]({{< relref "_index.md" >}}) for more detail
 | Lists                | ListContains             | ❌                           |
 | Lists                | GetListLength            | ❌                           |
 | Lists                | GetListValues            | ❌                           |    | 
+{{% /feature %}}
+
+{{% feature publishVersion="1.63.0" %}}
+| Area                 | Action                   | Implemented                   |
+|----------------------|--------------------------|-------------------------------|
+| Lifecycle            | Ready                    | ✔️                            |
+| Lifecycle            | Health                   | ✔️                            | 
+| Lifecycle            | Reserve                  | ✔️                            | 
+| Lifecycle            | Allocate                 | ✔️                            | 
+| Lifecycle            | Shutdown                 | ✔️                            | 
+| Configuration        | GameServer               | ✔️                            | 
+| Configuration        | Watch                    | ✔️                            | 
+| Metadata             | SetAnnotation            | ✔️                            | 
+| Metadata             | SetLabel                 | ✔️                            | 
+| Counters             | GetCounterCount          | ✔️                            |
+| Counters             | SetCounterCount          | ✔️                            |
+| Counters             | IncrementCounter         | ✔️                            |
+| Counters             | DecrementCounter         | ✔️                            |
+| Counters             | SetCounterCapacity       | ✔️                            |
+| Counters             | GetCounterCapacity       | ✔️                            |
+| Lists                | AppendListValue          | ✔️                            |
+| Lists                | DeleteListValue          | ✔️                            |
+| Lists                | SetListCapacity          | ✔️                            |
+| Lists                | GetListCapacity          | ✔️                            |
+| Lists                | ListContains             | ✔️                            |
+| Lists                | GetListLength            | ✔️                            |
+| Lists                | GetListValues            | ✔️                            |
+
+{{% alert title="Deprecation Notice" color="warning" %}}
+Counters and Lists are now Stable, and are available on `AgonesSdk`. The Beta Counters and Lists methods on
+`AgonesBetaSdk`, such as `AgonesBetaSdk.GetCounterCount(key)`, are deprecated and will be removed in a future release.
+{{% /alert %}}
+{{% /feature %}}
 
 Additional methods have been added for ease of use:
 

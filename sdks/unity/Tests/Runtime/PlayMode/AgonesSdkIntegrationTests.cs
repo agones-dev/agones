@@ -87,7 +87,11 @@ namespace Tests.Runtime.Agones
             var allocated = await this.sdk.Allocate();
             Assert.IsTrue(allocated);
 
-            // Run beta tests
+            // Run Counters and Lists tests against the stable SDK
+            await this.RunCountersAndListsTests();
+
+            // Run Counters and Lists tests against the deprecated Beta SDK.
+            // Remove along with the Beta SDK.
             await this.RunBetaSdkTests();
 
             Assert.IsTrue(hasReceivedUpdates);
@@ -97,9 +101,87 @@ namespace Tests.Runtime.Agones
             Assert.IsTrue(shutdown);
         }
 
-        private async Task RunBetaSdkTests()
+        private async Task RunCountersAndListsTests()
         {
             // LocalSDKServer starting "rooms": {Count: 1, Capacity: 10}
+            // Counters
+            string counter = "rooms";
+
+            var countSet = await this.sdk.SetCounterCount(counter, 4);
+            Assert.IsTrue(countSet);
+
+            var counterValue = await this.sdk.GetCounterCount(counter);
+            Assert.AreEqual(4, counterValue);
+
+            var incremented = await this.sdk.IncrementCounter(counter, 2);
+            Assert.IsTrue(incremented);
+
+            var incrementedValue = await this.sdk.GetCounterCount(counter);
+            Assert.AreEqual(6, incrementedValue);
+
+            var decremented = await this.sdk.DecrementCounter(counter, 1);
+            Assert.IsTrue(decremented);
+
+            var decrementedValue = await this.sdk.GetCounterCount(counter);
+            Assert.AreEqual(5, decrementedValue);
+
+            // A zero amount only checks the Counter exists, and does not change the count.
+            var incrementedByZero = await this.sdk.IncrementCounter(counter, 0);
+            Assert.IsTrue(incrementedByZero);
+            var decrementedByZero = await this.sdk.DecrementCounter(counter, 0);
+            Assert.IsTrue(decrementedByZero);
+            Assert.AreEqual(5, await this.sdk.GetCounterCount(counter));
+
+            var setCounterCapacity = await this.sdk.SetCounterCapacity(counter, 123);
+            Assert.IsTrue(setCounterCapacity);
+
+            var counterCapacity = await this.sdk.GetCounterCapacity(counter);
+            Assert.AreEqual(123, counterCapacity);
+
+            // Errors are returned for a Counter that does not exist.
+            Assert.IsFalse(await this.sdk.IncrementCounter("missing", 1));
+            Assert.IsFalse(await this.sdk.IncrementCounter("missing", 0));
+
+            // LocalSDKServer starting "players": {Values: []string{"test0", "test1", "test2"}, Capacity: 100}}
+            // Lists
+            string list = "players";
+
+            var listSet = await this.sdk.AppendListValue(list, "test123");
+            Assert.IsTrue(listSet);
+
+            var listValues = await this.sdk.GetListValues(list);
+            Assert.NotNull(listValues);
+            Assert.AreEqual(4, listValues.Count);
+            Assert.AreEqual("test123", listValues[3]);
+
+            var contains = await this.sdk.ListContains(list, "test123");
+            Assert.IsTrue(contains);
+
+            var listSize = await this.sdk.GetListLength(list);
+            Assert.AreEqual(4, listSize);
+
+            var setCapacity = await this.sdk.SetListCapacity(list, 25);
+            Assert.IsTrue(setCapacity);
+
+            var capacity = await this.sdk.GetListCapacity(list);
+            Assert.AreEqual(25, capacity);
+
+            var removedValue = await this.sdk.DeleteListValue(list, "test123");
+            Assert.IsTrue(removedValue);
+
+            var removedValue2 = await this.sdk.DeleteListValue(list, "test0");
+            Assert.IsTrue(removedValue2);
+
+            var newSize = await this.sdk.GetListLength(list);
+            Assert.AreEqual(2, newSize);
+
+            var notContains = await this.sdk.ListContains(list, "test0");
+            Assert.IsFalse(notContains);
+        }
+
+#pragma warning disable CS0618 // Exercises the deprecated Beta SDK. Remove along with the Beta SDK.
+        private async Task RunBetaSdkTests()
+        {
             // Counters
             string counter = "rooms";
 
@@ -121,41 +203,43 @@ namespace Tests.Runtime.Agones
             var decrementedValue = await this.betaSdk.GetCounterCount(counter);
             Assert.AreEqual(5, decrementedValue);
 
-            var setCounterCapacity = await this.betaSdk.SetCounterCapacity(counter, 123);
+            var setCounterCapacity = await this.betaSdk.SetCounterCapacity(counter, 124);
             Assert.IsTrue(setCounterCapacity);
 
             var counterCapacity = await this.betaSdk.GetCounterCapacity(counter);
-            Assert.AreEqual(123, counterCapacity);
+            Assert.AreEqual(124, counterCapacity);
 
-            // LocalSDKServer starting "players": {Values: []string{"test0", "test1", "test2"}, Capacity: 100}}
-            // Lists
+            // Lists. The stable SDK tests leave "players" with the values "test1" and "test2".
             string list = "players";
+
+            var startSize = await this.betaSdk.GetListLength(list);
 
             var listSet = await this.betaSdk.AppendListValue(list, "test123");
             Assert.IsTrue(listSet);
 
             var listValues = await this.betaSdk.GetListValues(list);
             Assert.NotNull(listValues);
-            Assert.AreEqual(4, listValues.Count);
-            Assert.AreEqual("test123", listValues[3]);
+            Assert.AreEqual(startSize + 1, listValues.Count);
+            Assert.AreEqual("test123", listValues[startSize]);
+
+            var contains = await this.betaSdk.ListContains(list, "test123");
+            Assert.IsTrue(contains);
 
             var listSize = await this.betaSdk.GetListLength(list);
-            Assert.AreEqual(4, listSize);
+            Assert.AreEqual(startSize + 1, listSize);
 
-            var setCapacity = await this.betaSdk.SetListCapacity(list, 25);
+            var setCapacity = await this.betaSdk.SetListCapacity(list, 26);
             Assert.IsTrue(setCapacity);
 
             var capacity = await this.betaSdk.GetListCapacity(list);
-            Assert.AreEqual(25, capacity);
+            Assert.AreEqual(26, capacity);
 
             var removedValue = await this.betaSdk.DeleteListValue(list, "test123");
             Assert.IsTrue(removedValue);
 
-            var removedValue2 = await this.betaSdk.DeleteListValue(list, "test0");
-            Assert.IsTrue(removedValue2);
-
             var newSize = await this.betaSdk.GetListLength(list);
-            Assert.AreEqual(2, newSize);
+            Assert.AreEqual(startSize, newSize);
         }
+#pragma warning restore CS0618
     }
 }
