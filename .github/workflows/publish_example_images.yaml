@@ -52,8 +52,11 @@ jobs:
           # The examples to publish, by directory under examples/.
           examples=(
             autoscaler-webhook
+            cpp-simple
             crd-client
             custom-controller
+            nodejs-simple
+            rust-simple
             supertuxkart
           )
           # Registry paths must be lowercase.
