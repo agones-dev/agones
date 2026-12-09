@@ -64,5 +64,5 @@ spec:
       serviceAccountName: custom-controller-sa
       containers:
         - name: custom-controller
-          image: us-docker.pkg.dev/agones-images/examples/custom-controller:0.16
+          image: ghcr.io/agones-dev/agones/examples/custom-controller:0.16
           imagePullPolicy: Always
