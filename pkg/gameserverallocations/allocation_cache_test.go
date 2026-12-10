@@ -30,6 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sruntime "k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/apimachinery/pkg/watch"
 	k8stesting "k8s.io/client-go/testing"
@@ -470,6 +471,171 @@ func TestListSortedGameServersPriorities(t *testing.T) {
 	}
 }
 
+func TestAllocationCacheListSortedGameServersWithProcessorAllocator(t *testing.T) {
+	runtime.FeatureTestMutex.Lock()
+	defer runtime.FeatureTestMutex.Unlock()
+	defer func() { require.NoError(t, runtime.ParseFeatures("")) }()
+	require.NoError(t, runtime.ParseFeatures(string(runtime.FeatureProcessorAllocator)+"=true"))
+
+	ready, allocated := agonesv1.GameServerStateReady, agonesv1.GameServerStateAllocated
+	newGameServer := func(name, node string, state agonesv1.GameServerState) agonesv1.GameServer {
+		return agonesv1.GameServer{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: defaultNs, UID: types.UID(name)},
+			Status:     agonesv1.GameServerStatus{NodeName: node, State: state},
+		}
+	}
+	withPlayers := func(gs agonesv1.GameServer, count int64) agonesv1.GameServer {
+		gs.Status.Counters = map[string]agonesv1.CounterStatus{"players": {Count: count, Capacity: 40}}
+		return gs
+	}
+	gs1 := newGameServer("gs1", "node1", ready)
+	gs2 := newGameServer("gs2", "node2", ready)
+	gs3 := newGameServer("gs3", "node1", allocated)
+	gs4 := newGameServer("gs4", "node2", ready)
+	gs5 := withPlayers(newGameServer("gs5", "node1", ready), 4)
+	gs6 := withPlayers(newGameServer("gs6", "node1", ready), 14)
+
+	fixtures := map[string]struct {
+		list []agonesv1.GameServer
+		gsa  *allocationv1.GameServerAllocation
+		want []string
+	}{
+		"allocated first (StateAllocationFilter)": {
+			list: []agonesv1.GameServer{gs1, gs2, gs3},
+			want: []string{"gs3", "gs1", "gs2"},
+		},
+		"list ready": {
+			// node1: 1 ready, node2: 2 ready
+			list: []agonesv1.GameServer{gs1, gs2, gs4},
+			want: []string{"gs2", "gs4", "gs1"},
+		},
+		"lexicographical (node name)": {
+			list: []agonesv1.GameServer{gs2, gs1},
+			want: []string{"gs1", "gs2"},
+		},
+		"counters Descending": {
+			list: []agonesv1.GameServer{gs1, gs2, gs3, gs4, gs5, gs6},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "players", Order: "Descending"}),
+			want: []string{"gs3", "gs5", "gs6", "gs1", "gs2", "gs4"},
+		},
+		"counters Ascending": {
+			list: []agonesv1.GameServer{gs1, gs2, gs3, gs4, gs5, gs6},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "players", Order: "Ascending"}),
+			want: []string{"gs3", "gs6", "gs5", "gs1", "gs2", "gs4"},
+		},
+	}
+
+	for name, fixture := range fixtures {
+		t.Run(name, func(t *testing.T) {
+			cache := newFakeAllocationCacheWithGameServers(t, fixture.list)
+
+			assert.Equal(t, fixture.want, gameServerNames(cache.ListSortedGameServers(fixture.gsa)))
+		})
+	}
+}
+
+func TestListSortedGameServersPrioritiesWithProcessorAllocator(t *testing.T) {
+	runtime.FeatureTestMutex.Lock()
+	defer runtime.FeatureTestMutex.Unlock()
+	defer func() { require.NoError(t, runtime.ParseFeatures("")) }()
+	require.NoError(t, runtime.ParseFeatures(string(runtime.FeatureProcessorAllocator)+"=true"))
+
+	type counters = map[string]agonesv1.CounterStatus
+	type lists = map[string]agonesv1.ListStatus
+	newGameServer := func(name string, counters counters, lists lists) agonesv1.GameServer {
+		return agonesv1.GameServer{
+			ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: defaultNs, UID: types.UID(name)},
+			Status: agonesv1.GameServerStatus{NodeName: "node1", State: agonesv1.GameServerStateReady,
+				Counters: counters, Lists: lists},
+		}
+	}
+	listWith := func(valueCount int) agonesv1.ListStatus {
+		return agonesv1.ListStatus{Values: make([]string, valueCount), Capacity: 100}
+	}
+	counterAt := func(count int64) agonesv1.CounterStatus {
+		return agonesv1.CounterStatus{Count: count, Capacity: 1000}
+	}
+	gs1 := newGameServer("gs1", nil, lists{"players": listWith(1), "layers": listWith(3)})
+	gs2 := newGameServer("gs2", counters{"assets": counterAt(101)}, lists{"players": listWith(0)})
+	gs3 := newGameServer("gs3", counters{"sessions": counterAt(9), "assets": counterAt(100)}, lists{"players": listWith(2)})
+	gs4 := newGameServer("gs4", counters{"sessions": counterAt(99)}, lists{"players": listWith(1), "layers": listWith(1)})
+	gs5 := newGameServer("gs5", counters{"sessions": counterAt(9), "assets": counterAt(99)}, lists{"layers": listWith(0)})
+	gs6 := newGameServer("gs6", counters{"sessions": counterAt(999)}, nil)
+
+	fixtures := map[string]struct {
+		list []agonesv1.GameServer
+		gsa  *allocationv1.GameServerAllocation
+		want []string
+	}{
+		"Sort by one Priority Counter Ascending": {
+			list: []agonesv1.GameServer{gs4, gs5, gs6},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "sessions", Order: "Ascending"}),
+			want: []string{"gs6", "gs4", "gs5"},
+		},
+		"Sort by one Priority Counter Descending": {
+			list: []agonesv1.GameServer{gs4, gs5, gs6},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "sessions", Order: "Descending"}),
+			want: []string{"gs5", "gs4", "gs6"},
+		},
+		"Sort by two Priority Counter Ascending and Ascending": {
+			list: []agonesv1.GameServer{gs3, gs5, gs6, gs4, gs1, gs2},
+			gsa: allocationWithPriorities(
+				agonesv1.Priority{Type: "Counter", Key: "sessions", Order: "Ascending"},
+				agonesv1.Priority{Type: "Counter", Key: "assets", Order: "Ascending"}),
+			want: []string{"gs6", "gs4", "gs3", "gs5", "gs2", "gs1"},
+		},
+		"Sort by two Priority Counter Ascending and Descending": {
+			list: []agonesv1.GameServer{gs3, gs5, gs6, gs4, gs1, gs2},
+			gsa: allocationWithPriorities(
+				agonesv1.Priority{Type: "Counter", Key: "sessions", Order: "Ascending"},
+				agonesv1.Priority{Type: "Counter", Key: "assets", Order: "Descending"}),
+			want: []string{"gs6", "gs4", "gs5", "gs3", "gs2", "gs1"},
+		},
+		"Sort by one Priority Counter game server without Counter": {
+			list: []agonesv1.GameServer{gs1, gs5, gs6, gs4},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "sessions", Order: "Ascending"}),
+			want: []string{"gs6", "gs4", "gs5", "gs1"},
+		},
+		"Sort by one Priority List Ascending": {
+			list: []agonesv1.GameServer{gs3, gs2, gs1},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "List", Key: "players", Order: "Ascending"}),
+			want: []string{"gs3", "gs1", "gs2"},
+		},
+		"Sort by one Priority List Descending": {
+			list: []agonesv1.GameServer{gs3, gs2, gs1},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "List", Key: "players", Order: "Descending"}),
+			want: []string{"gs2", "gs1", "gs3"},
+		},
+		"Sort by two Priority List Descending and Ascending": {
+			list: []agonesv1.GameServer{gs1, gs2, gs3, gs4},
+			gsa: allocationWithPriorities(
+				agonesv1.Priority{Type: "List", Key: "players", Order: "Descending"},
+				agonesv1.Priority{Type: "List", Key: "layers", Order: "Ascending"}),
+			want: []string{"gs2", "gs1", "gs4", "gs3"},
+		},
+		"Sort by two Priority List Descending and Descending": {
+			list: []agonesv1.GameServer{gs6, gs5, gs4, gs3, gs2, gs1},
+			gsa: allocationWithPriorities(
+				agonesv1.Priority{Type: "List", Key: "players", Order: "Descending"},
+				agonesv1.Priority{Type: "List", Key: "layers", Order: "Descending"}),
+			want: []string{"gs2", "gs4", "gs1", "gs3", "gs5", "gs6"},
+		},
+		"Sort lexigraphically as no game server has the priority": {
+			list: []agonesv1.GameServer{gs6, gs5, gs4, gs3, gs2, gs1},
+			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "sayers", Order: "Ascending"}),
+			want: []string{"gs1", "gs2", "gs3", "gs4", "gs5", "gs6"},
+		},
+	}
+
+	for name, fixture := range fixtures {
+		t.Run(name, func(t *testing.T) {
+			cache := newFakeAllocationCacheWithGameServers(t, fixture.list)
+
+			assert.Equal(t, fixture.want, gameServerNames(cache.ListSortedGameServersPriorities(fixture.gsa)))
+		})
+	}
+}
+
 func TestAllocatorRunCacheSync(t *testing.T) {
 	t.Parallel()
 	cache, m := newFakeAllocationCache()
@@ -681,4 +847,29 @@ func newFakeAllocationCache() (*AllocationCache, agtesting.Mocks) {
 	m := agtesting.NewMocks()
 	cache := NewAllocationCache(m.AgonesInformerFactory.Agones().V1().GameServers(), gameservers.NewPerNodeCounter(m.KubeInformerFactory, m.AgonesInformerFactory), healthcheck.NewHandler())
 	return cache, m
+}
+
+// newFakeAllocationCacheWithGameServers returns a synced cache that holds the given GameServers
+func newFakeAllocationCacheWithGameServers(t *testing.T, gsList []agonesv1.GameServer) *AllocationCache {
+	cache, m := newFakeAllocationCache()
+	m.AgonesClient.AddReactor("list", "gameservers", func(_ k8stesting.Action) (bool, k8sruntime.Object, error) {
+		return true, &agonesv1.GameServerList{Items: gsList}, nil
+	})
+	ctx, cancel := agtesting.StartInformers(m, cache.gameServerSynced)
+	t.Cleanup(cancel)
+	require.NoError(t, cache.syncCache())
+	require.NoError(t, cache.counter.Run(ctx, 0))
+	return cache
+}
+
+func allocationWithPriorities(priorities ...agonesv1.Priority) *allocationv1.GameServerAllocation {
+	return &allocationv1.GameServerAllocation{Spec: allocationv1.GameServerAllocationSpec{Priorities: priorities}}
+}
+
+func gameServerNames(list []*agonesv1.GameServer) []string {
+	names := make([]string, 0, len(list))
+	for _, gs := range list {
+		names = append(names, gs.ObjectMeta.Name)
+	}
+	return names
 }
