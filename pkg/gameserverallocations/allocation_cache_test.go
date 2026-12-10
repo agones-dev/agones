@@ -472,7 +472,6 @@ func TestListSortedGameServersPriorities(t *testing.T) {
 }
 
 func TestAllocationCacheListSortedGameServersWithProcessorAllocator(t *testing.T) {
-	t.Parallel()
 	runtime.FeatureTestMutex.Lock()
 	defer runtime.FeatureTestMutex.Unlock()
 	defer func() { require.NoError(t, runtime.ParseFeatures("")) }()
@@ -536,7 +535,6 @@ func TestAllocationCacheListSortedGameServersWithProcessorAllocator(t *testing.T
 }
 
 func TestListSortedGameServersPrioritiesWithProcessorAllocator(t *testing.T) {
-	t.Parallel()
 	runtime.FeatureTestMutex.Lock()
 	defer runtime.FeatureTestMutex.Unlock()
 	defer func() { require.NoError(t, runtime.ParseFeatures("")) }()
