@@ -72,7 +72,7 @@ func TestConvertAllocationRequestToGameServerAllocation(t *testing.T) {
 						MatchLabels: map[string]string{
 							"e": "f",
 						},
-						GameServerState: pb.GameServerSelector_ALLOCATED,
+						GameServerState: pb.GameServerSelector_ALLOCATED, //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 					},
 					{
 						MatchLabels: map[string]string{

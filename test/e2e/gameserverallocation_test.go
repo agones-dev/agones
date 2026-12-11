@@ -73,7 +73,7 @@ func TestCreateFleetAndGameServerAllocate(t *testing.T) {
 				},
 				{Spec: allocationv1.GameServerAllocationSpec{
 					Scheduling: strategy,
-					Required:   allocationv1.GameServerSelector{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}}}},
+					Required:   allocationv1.GameServerSelector{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}}}}, //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 				},
 			}
 
