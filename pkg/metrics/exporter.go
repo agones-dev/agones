@@ -77,6 +77,7 @@ func RegisterStackdriverExporter(projectID string, defaultLabels string) (*stack
 		ProjectID: projectID,
 		// MetricPrefix helps uniquely identify your metrics.
 		MetricPrefix:            "agones",
+		//nolint:statickcheck
 		Resource:                monitoredRes,
 		DefaultMonitoringLabels: labels,
 	})
