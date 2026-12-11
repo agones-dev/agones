@@ -72,7 +72,7 @@ func TestControllerAllocator(t *testing.T) {
 			}}
 		gsaRequired := &allocationv1.GameServerAllocation{
 			Spec: allocationv1.GameServerAllocationSpec{
-				Required: allocationv1.GameServerSelector{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{agonesv1.FleetNameLabel: f.ObjectMeta.Name}}},
+				Required: allocationv1.GameServerSelector{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{agonesv1.FleetNameLabel: f.ObjectMeta.Name}}}, //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 			}}
 
 		c, m := newFakeController()
