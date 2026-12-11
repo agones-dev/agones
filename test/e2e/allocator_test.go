@@ -71,7 +71,7 @@ func TestAllocatorWithDeprecatedRequired(t *testing.T) {
 
 	framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(flt.Spec.Replicas))
 	request := &pb.AllocationRequest{
-		Namespace:                    framework.Namespace,                                                                                      //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
+		Namespace:                    framework.Namespace,
 		RequiredGameServerSelector:   &pb.GameServerSelector{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}},     //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 		PreferredGameServerSelectors: []*pb.GameServerSelector{{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}}}, //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 		Scheduling:                   pb.AllocationRequest_Packed,
@@ -235,7 +235,7 @@ func TestRestAllocatorWithDeprecatedRequired(t *testing.T) {
 	defer framework.AgonesClient.AgonesV1().Fleets(framework.Namespace).Delete(ctx, flt.Name, metav1.DeleteOptions{}) //nolint:errcheck
 
 	request := &pb.AllocationRequest{
-		Namespace:                    framework.Namespace,                                                                                      //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
+		Namespace:                    framework.Namespace,
 		RequiredGameServerSelector:   &pb.GameServerSelector{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}},     //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 		PreferredGameServerSelectors: []*pb.GameServerSelector{{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}}}, //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 		Scheduling:                   pb.AllocationRequest_Packed,
