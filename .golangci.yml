@@ -195,6 +195,12 @@ linters:
       - path: ^examples/
         linters: [gosec]
         text: '^G70[46]:'
+      
+      # Deprecated Agones allocation fields are intentionally put in converter tests
+      # to verify backward compatibility 
+      - path: converter_test\.go$
+        linters: [staticcheck]
+        text: 'is deprecated:'
 
     # which file paths to exclude: issues from them won't be reported
     paths:
