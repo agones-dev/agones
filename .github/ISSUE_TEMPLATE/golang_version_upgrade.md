@@ -66,7 +66,6 @@ Steps to upgrade Golang version and dependencies:
   - [ ] In `examples/custom-controller`, run: `make cloud-build`
   - [ ] In `examples/simple-game-server`, run: `make cloud-build`
   - [ ] In `examples/supertuxkart`, run: `make cloud-build`
-  - [ ] In `examples/xonotic`, run: `make cloud-build`
 
 - [ ] Create a PR for the above changes and send for review
 
