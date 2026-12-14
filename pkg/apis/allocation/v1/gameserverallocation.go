@@ -130,7 +130,7 @@ type GameServerAllocationSpec struct {
 	// List actions to perform during allocation.
 	// +optional
 	Lists map[string]ListAction `json:"lists,omitempty" hash:"ignore"`
-	// [Stage:Dev]
+	// [Stage:Alpha]
 	// [FeatureFlag:WasmAllocation]
 	// Wasm is a Wasm plugin that is run against the selected GameServer during allocation.
 	// The plugin function is passed the GameServer as JSON, and returns the GameServer as JSON
