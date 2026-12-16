@@ -35,6 +35,17 @@ import (
 const (
 	retryInterval = 5 * time.Second
 	retryTimeout  = 45 * time.Second
+
+	// allocations is how many Allocate calls are made, retryInterval apart. 10 calls span ~45s,
+	// which covers the deleted allocators' whole shutdown (deleted ~5s in, then up to
+	// terminationGracePeriodSeconds = 27s by default). The fleet is sized from it so it can't run dry.
+	allocations = 10
+
+	// allocateTimeout bounds each Allocate call so a request stuck on a dead connection fails the
+	// test instead of hanging until the go test timeout (#4727). It leaves room for the client
+	// keepalive (10s + 5s, see allochelper.GetAllocatorClient) to detect a dead connection and
+	// for the retry policy to reconnect to a live allocator.
+	allocateTimeout = 30 * time.Second
 )
 
 func TestAllocatorAfterDeleteReplica(t *testing.T) {
@@ -59,9 +70,16 @@ func TestAllocatorAfterDeleteReplica(t *testing.T) {
 	})
 	require.NoError(t, err, "Failed to stabilize agones-allocator")
 
-	// create fleet
-	flt, err := helper.CreateFleet(ctx, framework.Namespace, framework)
+	// create fleet, with a GameServer for every allocation made below
+	flt, err := helper.CreateFleetWithOpts(ctx, framework.Namespace, framework, func(f *agonesv1.Fleet) {
+		f.Spec.Replicas = allocations
+	})
 	require.NoError(t, err)
+	defer func() {
+		if err := framework.AgonesClient.AgonesV1().Fleets(framework.Namespace).Delete(ctx, flt.ObjectMeta.Name, metav1.DeleteOptions{}); err != nil {
+			logger.WithError(err).Warnf("Could not delete fleet %s", flt.ObjectMeta.Name)
+		}
+	}()
 	framework.AssertFleetCondition(t, flt, e2e.FleetReadyCount(flt.Spec.Replicas))
 
 	logger.Infof("=== agones-allocator available, gRPC client initialized ===")
@@ -88,12 +106,17 @@ func TestAllocatorAfterDeleteReplica(t *testing.T) {
 		Metadata:                     &pb.MetaPatch{Labels: map[string]string{"gslabel": "allocatedbytest"}},
 	}
 
-	// Wait and keep making calls till we know the draining time has passed
-	_ = wait.PollUntilContextTimeout(context.Background(), retryInterval, retryTimeout, true, func(_ context.Context) (bool, error) {
-		response, err := grpcClient.Allocate(context.Background(), request)
-		logger.Infof("err = %v (code = %v), response = %v", err, status.Code(err), response)
+	// Keep making calls till we know the draining time has passed. Every call must succeed.
+	for i := range allocations {
+		if i > 0 {
+			time.Sleep(retryInterval)
+		}
+
+		callCtx, cancel := context.WithTimeout(ctx, allocateTimeout)
+		response, err := grpcClient.Allocate(callCtx, request)
+		cancel()
+		logger.Infof("allocation %d/%d: err = %v (code = %v), response = %v", i+1, allocations, err, status.Code(err), response)
+		require.NoError(t, err, "Failed grpc allocation request %d/%d", i+1, allocations)
 		helper.ValidateAllocatorResponse(t, response)
-		require.NoError(t, err, "Failed grpc allocation request")
-		return false, nil
-	})
+	}
 }

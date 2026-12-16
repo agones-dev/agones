@@ -43,3 +43,11 @@ features = ["codegen", "transport", "prost"]
 version = "0.12.3"
 default-features = false
 features = ["prost", "transport"]
+
+[dev-dependencies]
+tokio-stream = { version = "0.1", default-features = false, features = ["net"] }
+
+[dev-dependencies.tokio]
+version = "1.40.0"
+default-features = false
+features = ["macros", "net", "rt-multi-thread"]

@@ -1,0 +1,148 @@
+---
+# Copyright Contributors to Agones a Series of LF Projects, LLC.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+# This workflow publishes released example images to the GitHub Container Registry.
+# For each example listed in the `tags` step, it reads the image tag from the example's
+# Makefile, and builds and pushes the image only if that tag isn't in the registry yet,
+# so published tags are never overwritten. To release a new version of an example,
+# bump `version` in its Makefile and merge to main.
+name: Publish Example Images
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: {}
+permissions: {}
+defaults:
+  run:
+    shell: bash
+jobs:
+  tags:
+    name: Read example image tags
+    # The main repository only publishes from main, so a manual run on another branch can't
+    # publish unmerged code under a release tag. Forks can run the workflow by hand from any
+    # branch, which publishes to the fork's own registry (ghcr.io/<owner>/agones/examples).
+    if: >-
+      (github.repository == 'agones-dev/agones' && github.ref == 'refs/heads/main') ||
+      (github.repository != 'agones-dev/agones' && github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.tags.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the image tag of each example
+        id: tags
+        run: |
+          # The examples to publish, by directory under examples/.
+          examples=(
+            autoscaler-webhook
+            crd-client
+            custom-controller
+            supertuxkart
+          )
+          # Registry paths must be lowercase.
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}/examples"
+          matrix='[]'
+          for example in "${examples[@]}"; do
+            tag=$(make --no-print-directory -s -C "examples/${example}" echo-image-tag PROD_REPO="$registry")
+            if [[ $tag != "$registry/"*:* ]]; then
+              echo "::error::unexpected image tag from examples/${example} echo-image-tag: '$tag'"
+              exit 1
+            fi
+            echo "${example}: ${tag}"
+            matrix=$(jq -c --arg example "$example" --arg tag "$tag" --arg registry "$registry" \
+              '. + [{example: $example, tag: $tag, registry: $registry}]' <<< "$matrix")
+          done
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+  publish:
+    name: Publish ${{ matrix.example }}
+    needs: tags
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    # Runs for the same image tag are serialized, so two runs can't both see a tag as missing
+    # and push it. Each tag has its own group, so a pending run for one version is never
+    # replaced by a run for another version.
+    concurrency:
+      group: ${{ github.workflow }}-${{ matrix.tag }}
+      cancel-in-progress: false
+    strategy:
+      # Each example is published on its own, so that one failing build doesn't block the others.
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.tags.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Check whether the image tag is already published
+        id: check
+        env:
+          TAG: ${{ matrix.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          image=${TAG#ghcr.io/}
+          repository=${image%:*}
+          reference=${image##*:}
+          # Ask the registry for the manifest directly, so that only a 404 from the manifest
+          # endpoint counts as "not published". A failure to get a token, or any other
+          # status, fails the job rather than risking a push over an existing tag.
+          token=$(curl -fsS -u "${GITHUB_ACTOR}:${GITHUB_TOKEN}" \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:${repository}:pull" | jq -er .token)
+          echo "::add-mask::$token"
+          accept=(
+            application/vnd.oci.image.index.v1+json
+            application/vnd.oci.image.manifest.v1+json
+            application/vnd.docker.distribution.manifest.list.v2+json
+            application/vnd.docker.distribution.manifest.v2+json
+          )
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --head \
+            -H "Authorization: Bearer ${token}" -H "Accept: $(IFS=,; echo "${accept[*]}")" \
+            "https://ghcr.io/v2/${repository}/manifests/${reference}")
+          case $status in
+            200)
+              echo "$TAG is already published, skipping"
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              ;;
+            404)
+              echo "$TAG is not published yet"
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::error::could not check $TAG: the registry returned HTTP $status"
+              exit 1
+              ;;
+          esac
+      - name: Build and push the image
+        if: steps.check.outputs.publish == 'true'
+        env:
+          EXAMPLE: ${{ matrix.example }}
+          REGISTRY: ${{ matrix.registry }}
+        run: make -C "examples/${EXAMPLE}" push REPOSITORY="${REGISTRY}"
+      - name: Verify the published image
+        if: steps.check.outputs.publish == 'true'
+        env:
+          TAG: ${{ matrix.tag }}
+        run: docker buildx imagetools inspect "$TAG"

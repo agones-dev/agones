@@ -180,10 +180,7 @@ fn run_sync() -> Result<(), String> {
             .map_err(|e| format!("Could not run SetLabel(): {}. Exiting!", e))
     })?;
 
-    let feature_gates = env::var("FEATURE_GATES").unwrap_or_default();
-    if feature_gates.contains("CountsAndLists=true") {
-        run_counts_and_lists_features(sdk.beta().clone())?;
-    }
+    run_counts_and_lists_features(CountsAndLists::new(&sdk))?;
 
     for i in 0..1 {
         let time = i * 5;
@@ -203,14 +200,14 @@ fn run_sync() -> Result<(), String> {
     Ok(())
 }
 
-fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), String> {
+fn run_counts_and_lists_features(mut client: CountsAndLists) -> Result<(), String> {
     use tokio::runtime::Handle;
 
     // Counter tests
     let counter = "rooms";
     println!("rust: Getting Counter count...");
     let count = Handle::current().block_on(async {
-        beta.get_counter_count(counter)
+        client.get_counter_count(counter)
             .await
             .map_err(|e| format!("Could not run GetCounterCount(): {}. Exiting!", e))
     })?;
@@ -220,28 +217,28 @@ fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), Str
 
     println!("rust: Incrementing Counter...");
     Handle::current().block_on(async {
-        beta.increment_counter(counter, 9)
+        client.increment_counter(counter, 9)
             .await
             .map_err(|e| format!("Could not run IncrementCounter(): {}. Exiting!", e))
     })?;
 
     println!("rust: Decrementing Counter...");
     Handle::current().block_on(async {
-        beta.decrement_counter(counter, 10)
+        client.decrement_counter(counter, 10)
             .await
             .map_err(|e| format!("Could not run DecrementCounter(): {}. Exiting!", e))
     })?;
 
     println!("rust: Setting Counter count...");
     Handle::current().block_on(async {
-        beta.set_counter_count(counter, 10)
+        client.set_counter_count(counter, 10)
             .await
             .map_err(|e| format!("Could not run SetCounterCount(): {}. Exiting!", e))
     })?;
 
     println!("rust: Getting Counter capacity...");
     let capacity = Handle::current().block_on(async {
-        beta.get_counter_capacity(counter)
+        client.get_counter_capacity(counter)
             .await
             .map_err(|e| format!("Could not run GetCounterCapacity(): {}. Exiting!", e))
     })?;
@@ -251,7 +248,7 @@ fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), Str
 
     println!("rust: Setting Counter capacity...");
     Handle::current().block_on(async {
-        beta.set_counter_capacity(counter, 1)
+        client.set_counter_capacity(counter, 1)
             .await
             .map_err(|e| format!("Could not run SetCounterCapacity(): {}. Exiting!", e))
     })?;
@@ -262,7 +259,7 @@ fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), Str
 
     println!("rust: Checking if List contains 'test1'...");
     let contains = Handle::current().block_on(async {
-        beta.list_contains(list, "test1")
+        client.list_contains(list, "test1")
             .await
             .map_err(|e| format!("Could not run ListContains(): {}. Exiting!", e))
     })?;
@@ -272,7 +269,7 @@ fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), Str
 
     println!("rust: Getting List length...");
     let length = Handle::current().block_on(async {
-        beta.get_list_length(list)
+        client.get_list_length(list)
             .await
             .map_err(|e| format!("Could not run GetListLength(): {}. Exiting!", e))
     })?;
@@ -282,7 +279,7 @@ fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), Str
 
     println!("rust: Getting List values...");
     let values = Handle::current().block_on(async {
-        beta.get_list_values(list)
+        client.get_list_values(list)
             .await
             .map_err(|e| format!("Could not run GetListValues(): {}. Exiting!", e))
     })?;
@@ -292,19 +289,34 @@ fn run_counts_and_lists_features(mut beta: agones::beta::Beta) -> Result<(), Str
 
     println!("rust: Appending value 'test3' to List...");
     Handle::current().block_on(async {
-        beta.append_list_value(list, "test3")
+        client.append_list_value(list, "test3")
             .await
             .map_err(|e| format!("Could not run AppendListValue(): {}. Exiting!", e))
     })?;
 
     println!("rust: Deleting value 'test2' from List...");
     Handle::current().block_on(async {
-        beta.delete_list_value(list, "test2")
+        client.delete_list_value(list, "test2")
             .await
             .map_err(|e| format!("Could not run DeleteListValue(): {}. Exiting!", e))
     })?;
 
     println!("rust: Getting List capacity...");
+    let list_capacity = Handle::current().block_on(async {
+        client.get_list_capacity(list)
+            .await
+            .map_err(|e| format!("Could not run GetListCapacity(): {}. Exiting!", e))
+    })?;
+    if list_capacity != 100 {
+        return Err(format!("List capacity should be 100, but is {}", list_capacity));
+    }
+
+    println!("rust: Setting List capacity to 2...");
+    Handle::current().block_on(async {
+        client.set_list_capacity(list, 2)
+            .await
+            .map_err(|e| format!("Could not run SetListCapacity(): {}. Exiting!", e))
+    })?;
 
     Ok(())
 }
@@ -438,10 +450,7 @@ async fn run_async() -> Result<(), String> {
         .await
         .map_err(|e| format!("Could not run SetLabel(): {}. Exiting!", e))?;
 
-    let feature_gates = env::var("FEATURE_GATES").unwrap_or_default();
-    if feature_gates.contains("CountsAndLists=true") {
-        run_counts_and_lists_features_async(sdk.beta().clone()).await?;
-    }
+    run_counts_and_lists_features_async(CountsAndLists::new(&sdk)).await?;
 
     for i in 0..1 {
         let time = i * 5;
@@ -459,11 +468,11 @@ async fn run_async() -> Result<(), String> {
     Ok(())
 }
 
-async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Result<(), String> {
+async fn run_counts_and_lists_features_async(mut client: CountsAndLists) -> Result<(), String> {
     // Counter tests
     let counter = "rooms";
     println!("rust_async: Getting Counter count...");
-    let count = beta.get_counter_count(counter)
+    let count = client.get_counter_count(counter)
         .await
         .map_err(|e| format!("Could not run GetCounterCount(): {}. Exiting!", e))?;
     if count != 1 {
@@ -471,22 +480,22 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     }
 
     println!("rust_async: Incrementing Counter...");
-    beta.increment_counter(counter, 9)
+    client.increment_counter(counter, 9)
         .await
         .map_err(|e| format!("Could not run IncrementCounter(): {}. Exiting!", e))?;
 
     println!("rust_async: Decrementing Counter...");
-    beta.decrement_counter(counter, 10)
+    client.decrement_counter(counter, 10)
         .await
         .map_err(|e| format!("Could not run DecrementCounter(): {}. Exiting!", e))?;
 
     println!("rust_async: Setting Counter count...");
-    beta.set_counter_count(counter, 10)
+    client.set_counter_count(counter, 10)
         .await
         .map_err(|e| format!("Could not run SetCounterCount(): {}. Exiting!", e))?;
 
     println!("rust_async: Getting Counter capacity...");
-    let capacity = beta.get_counter_capacity(counter)
+    let capacity = client.get_counter_capacity(counter)
         .await
         .map_err(|e| format!("Could not run GetCounterCapacity(): {}. Exiting!", e))?;
     if capacity != 10 {
@@ -494,7 +503,7 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     }
 
     println!("rust_async: Setting Counter capacity...");
-    beta.set_counter_capacity(counter, 1)
+    client.set_counter_capacity(counter, 1)
         .await
         .map_err(|e| format!("Could not run SetCounterCapacity(): {}. Exiting!", e))?;
 
@@ -503,7 +512,7 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     let vals = vec!["test0".to_string(), "test1".to_string(), "test2".to_string()];
 
     println!("rust_async: Checking if List contains 'test1'...");
-    let contains = beta.list_contains(list, "test1")
+    let contains = client.list_contains(list, "test1")
         .await
         .map_err(|e| format!("Could not run ListContains(): {}. Exiting!", e))?;
     if !contains {
@@ -511,7 +520,7 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     }
 
     println!("rust_async: Getting List length...");
-    let length = beta.get_list_length(list)
+    let length = client.get_list_length(list)
         .await
         .map_err(|e| format!("Could not run GetListLength(): {}. Exiting!", e))?;
     if length != 3 {
@@ -519,7 +528,7 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     }
 
     println!("rust_async: Getting List values...");
-    let values = beta.get_list_values(list)
+    let values = client.get_list_values(list)
         .await
         .map_err(|e| format!("Could not run GetListValues(): {}. Exiting!", e))?;
     if values != vals {
@@ -527,17 +536,17 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     }
 
     println!("rust_async: Appending value 'test3' to List...");
-    beta.append_list_value(list, "test3")
+    client.append_list_value(list, "test3")
         .await
         .map_err(|e| format!("Could not run AppendListValue(): {}. Exiting!", e))?;
 
     println!("rust_async: Deleting value 'test2' from List...");
-    beta.delete_list_value(list, "test2")
+    client.delete_list_value(list, "test2")
         .await
         .map_err(|e| format!("Could not run DeleteListValue(): {}. Exiting!", e))?;
 
     println!("rust_async: Getting List capacity...");
-    let list_capacity = beta.get_list_capacity(list)
+    let list_capacity = client.get_list_capacity(list)
         .await
         .map_err(|e| format!("Could not run GetListCapacity(): {}. Exiting!", e))?;
     if list_capacity != 100 {
@@ -545,9 +554,89 @@ async fn run_counts_and_lists_features_async(mut beta: agones::beta::Beta) -> Re
     }
 
     println!("rust_async: Setting List capacity to 2...");
-    beta.set_list_capacity(list, 2)
+    client.set_list_capacity(list, 2)
         .await
         .map_err(|e| format!("Could not run SetListCapacity(): {}. Exiting!", e))?;
 
     Ok(())
+}
+
+// CountsAndLists lets the Counters and Lists tests run against either the Stable SDK or, when
+// RUST_SDK_BETA=true, the deprecated Beta SDK interface. Remove the Beta variant along with the Beta SDK.
+enum CountsAndLists {
+    Stable(agones::Sdk),
+    Beta(agones::beta::Beta),
+}
+
+macro_rules! delegate {
+    ($self:ident.$method:ident($($arg:expr),*)) => {
+        match $self {
+            CountsAndLists::Stable(sdk) => sdk.$method($($arg),*).await,
+            CountsAndLists::Beta(beta) => beta.$method($($arg),*).await,
+        }
+    };
+}
+
+#[allow(deprecated)]
+impl CountsAndLists {
+    fn new(sdk: &agones::Sdk) -> Self {
+        if env::var("RUST_SDK_BETA").unwrap_or_default() == "true" {
+            println!("rust: RUST_SDK_BETA is set to true, so run Counters and Lists tests against the Beta SDK");
+            Self::Beta(sdk.beta().clone())
+        } else {
+            Self::Stable(sdk.clone())
+        }
+    }
+
+    async fn get_counter_count(&mut self, key: &str) -> agones::errors::Result<i64> {
+        delegate!(self.get_counter_count(key))
+    }
+
+    async fn increment_counter(&mut self, key: &str, amount: i64) -> agones::errors::Result<()> {
+        delegate!(self.increment_counter(key, amount))
+    }
+
+    async fn decrement_counter(&mut self, key: &str, amount: i64) -> agones::errors::Result<()> {
+        delegate!(self.decrement_counter(key, amount))
+    }
+
+    async fn set_counter_count(&mut self, key: &str, amount: i64) -> agones::errors::Result<()> {
+        delegate!(self.set_counter_count(key, amount))
+    }
+
+    async fn get_counter_capacity(&mut self, key: &str) -> agones::errors::Result<i64> {
+        delegate!(self.get_counter_capacity(key))
+    }
+
+    async fn set_counter_capacity(&mut self, key: &str, amount: i64) -> agones::errors::Result<()> {
+        delegate!(self.set_counter_capacity(key, amount))
+    }
+
+    async fn get_list_capacity(&mut self, key: &str) -> agones::errors::Result<i64> {
+        delegate!(self.get_list_capacity(key))
+    }
+
+    async fn set_list_capacity(&mut self, key: &str, amount: i64) -> agones::errors::Result<()> {
+        delegate!(self.set_list_capacity(key, amount))
+    }
+
+    async fn list_contains(&mut self, key: &str, value: &str) -> agones::errors::Result<bool> {
+        delegate!(self.list_contains(key, value))
+    }
+
+    async fn get_list_length(&mut self, key: &str) -> agones::errors::Result<usize> {
+        delegate!(self.get_list_length(key))
+    }
+
+    async fn get_list_values(&mut self, key: &str) -> agones::errors::Result<Vec<String>> {
+        delegate!(self.get_list_values(key))
+    }
+
+    async fn append_list_value(&mut self, key: &str, value: &str) -> agones::errors::Result<()> {
+        delegate!(self.append_list_value(key, value))
+    }
+
+    async fn delete_list_value(&mut self, key: &str, value: &str) -> agones::errors::Result<()> {
+        delegate!(self.delete_list_value(key, value))
+    }
 }
