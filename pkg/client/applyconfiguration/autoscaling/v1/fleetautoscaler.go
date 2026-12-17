@@ -19,8 +19,11 @@
 package v1
 
 import (
+	autoscalingv1 "agones.dev/agones/pkg/apis/autoscaling/v1"
+	internal "agones.dev/agones/pkg/client/applyconfiguration/internal"
 	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
+	managedfields "k8s.io/apimachinery/pkg/util/managedfields"
 	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
@@ -44,6 +47,47 @@ func FleetAutoscaler(name, namespace string) *FleetAutoscalerApplyConfiguration 
 	b.WithKind("FleetAutoscaler")
 	b.WithAPIVersion("autoscaling.agones.dev/v1")
 	return b
+}
+
+// ExtractFleetAutoscalerFrom extracts the applied configuration owned by fieldManager from
+// fleetAutoscaler for the specified subresource. Pass an empty string for subresource to extract
+// the main resource. Common subresources include "status", "scale", etc.
+// fleetAutoscaler must be a unmodified FleetAutoscaler API object that was retrieved from the Kubernetes API.
+// ExtractFleetAutoscalerFrom provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractFleetAutoscalerFrom(fleetAutoscaler *autoscalingv1.FleetAutoscaler, fieldManager string, subresource string) (*FleetAutoscalerApplyConfiguration, error) {
+	b := &FleetAutoscalerApplyConfiguration{}
+	err := managedfields.ExtractInto(fleetAutoscaler, internal.Parser().Type("dev.agones.agones.pkg.apis.autoscaling.v1.FleetAutoscaler"), fieldManager, b, subresource)
+	if err != nil {
+		return nil, err
+	}
+	b.WithName(fleetAutoscaler.Name)
+	b.WithNamespace(fleetAutoscaler.Namespace)
+
+	b.WithKind("FleetAutoscaler")
+	b.WithAPIVersion("autoscaling.agones.dev/v1")
+	return b, nil
+}
+
+// ExtractFleetAutoscaler extracts the applied configuration owned by fieldManager from
+// fleetAutoscaler. If no managedFields are found in fleetAutoscaler for fieldManager, a
+// FleetAutoscalerApplyConfiguration is returned with only the Name, Namespace (if applicable),
+// APIVersion and Kind populated. It is possible that no managed fields were found for because other
+// field managers have taken ownership of all the fields previously owned by fieldManager, or because
+// the fieldManager never owned fields any fields.
+// fleetAutoscaler must be a unmodified FleetAutoscaler API object that was retrieved from the Kubernetes API.
+// ExtractFleetAutoscaler provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractFleetAutoscaler(fleetAutoscaler *autoscalingv1.FleetAutoscaler, fieldManager string) (*FleetAutoscalerApplyConfiguration, error) {
+	return ExtractFleetAutoscalerFrom(fleetAutoscaler, fieldManager, "")
+}
+
+// ExtractFleetAutoscalerStatus extracts the applied configuration owned by fieldManager from
+// fleetAutoscaler for the status subresource.
+func ExtractFleetAutoscalerStatus(fleetAutoscaler *autoscalingv1.FleetAutoscaler, fieldManager string) (*FleetAutoscalerApplyConfiguration, error) {
+	return ExtractFleetAutoscalerFrom(fleetAutoscaler, fieldManager, "status")
 }
 
 func (b FleetAutoscalerApplyConfiguration) IsApplyConfiguration() {}

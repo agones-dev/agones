@@ -19,8 +19,11 @@
 package v1
 
 import (
+	multiclusterv1 "agones.dev/agones/pkg/apis/multicluster/v1"
+	internal "agones.dev/agones/pkg/client/applyconfiguration/internal"
 	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
+	managedfields "k8s.io/apimachinery/pkg/util/managedfields"
 	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
@@ -43,6 +46,41 @@ func GameServerAllocationPolicy(name, namespace string) *GameServerAllocationPol
 	b.WithKind("GameServerAllocationPolicy")
 	b.WithAPIVersion("multicluster.agones.dev/v1")
 	return b
+}
+
+// ExtractGameServerAllocationPolicyFrom extracts the applied configuration owned by fieldManager from
+// gameServerAllocationPolicy for the specified subresource. Pass an empty string for subresource to extract
+// the main resource. Common subresources include "status", "scale", etc.
+// gameServerAllocationPolicy must be a unmodified GameServerAllocationPolicy API object that was retrieved from the Kubernetes API.
+// ExtractGameServerAllocationPolicyFrom provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractGameServerAllocationPolicyFrom(gameServerAllocationPolicy *multiclusterv1.GameServerAllocationPolicy, fieldManager string, subresource string) (*GameServerAllocationPolicyApplyConfiguration, error) {
+	b := &GameServerAllocationPolicyApplyConfiguration{}
+	err := managedfields.ExtractInto(gameServerAllocationPolicy, internal.Parser().Type("dev.agones.agones.pkg.apis.multicluster.v1.GameServerAllocationPolicy"), fieldManager, b, subresource)
+	if err != nil {
+		return nil, err
+	}
+	b.WithName(gameServerAllocationPolicy.Name)
+	b.WithNamespace(gameServerAllocationPolicy.Namespace)
+
+	b.WithKind("GameServerAllocationPolicy")
+	b.WithAPIVersion("multicluster.agones.dev/v1")
+	return b, nil
+}
+
+// ExtractGameServerAllocationPolicy extracts the applied configuration owned by fieldManager from
+// gameServerAllocationPolicy. If no managedFields are found in gameServerAllocationPolicy for fieldManager, a
+// GameServerAllocationPolicyApplyConfiguration is returned with only the Name, Namespace (if applicable),
+// APIVersion and Kind populated. It is possible that no managed fields were found for because other
+// field managers have taken ownership of all the fields previously owned by fieldManager, or because
+// the fieldManager never owned fields any fields.
+// gameServerAllocationPolicy must be a unmodified GameServerAllocationPolicy API object that was retrieved from the Kubernetes API.
+// ExtractGameServerAllocationPolicy provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractGameServerAllocationPolicy(gameServerAllocationPolicy *multiclusterv1.GameServerAllocationPolicy, fieldManager string) (*GameServerAllocationPolicyApplyConfiguration, error) {
+	return ExtractGameServerAllocationPolicyFrom(gameServerAllocationPolicy, fieldManager, "")
 }
 
 func (b GameServerAllocationPolicyApplyConfiguration) IsApplyConfiguration() {}

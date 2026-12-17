@@ -19,8 +19,11 @@
 package v1
 
 import (
+	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
+	internal "agones.dev/agones/pkg/client/applyconfiguration/internal"
 	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
+	managedfields "k8s.io/apimachinery/pkg/util/managedfields"
 	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
@@ -44,6 +47,53 @@ func Fleet(name, namespace string) *FleetApplyConfiguration {
 	b.WithKind("Fleet")
 	b.WithAPIVersion("agones.dev/v1")
 	return b
+}
+
+// ExtractFleetFrom extracts the applied configuration owned by fieldManager from
+// fleet for the specified subresource. Pass an empty string for subresource to extract
+// the main resource. Common subresources include "status", "scale", etc.
+// fleet must be a unmodified Fleet API object that was retrieved from the Kubernetes API.
+// ExtractFleetFrom provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractFleetFrom(fleet *agonesv1.Fleet, fieldManager string, subresource string) (*FleetApplyConfiguration, error) {
+	b := &FleetApplyConfiguration{}
+	err := managedfields.ExtractInto(fleet, internal.Parser().Type("dev.agones.agones.pkg.apis.agones.v1.Fleet"), fieldManager, b, subresource)
+	if err != nil {
+		return nil, err
+	}
+	b.WithName(fleet.Name)
+	b.WithNamespace(fleet.Namespace)
+
+	b.WithKind("Fleet")
+	b.WithAPIVersion("agones.dev/v1")
+	return b, nil
+}
+
+// ExtractFleet extracts the applied configuration owned by fieldManager from
+// fleet. If no managedFields are found in fleet for fieldManager, a
+// FleetApplyConfiguration is returned with only the Name, Namespace (if applicable),
+// APIVersion and Kind populated. It is possible that no managed fields were found for because other
+// field managers have taken ownership of all the fields previously owned by fieldManager, or because
+// the fieldManager never owned fields any fields.
+// fleet must be a unmodified Fleet API object that was retrieved from the Kubernetes API.
+// ExtractFleet provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractFleet(fleet *agonesv1.Fleet, fieldManager string) (*FleetApplyConfiguration, error) {
+	return ExtractFleetFrom(fleet, fieldManager, "")
+}
+
+// ExtractFleetScale extracts the applied configuration owned by fieldManager from
+// fleet for the scale subresource.
+func ExtractFleetScale(fleet *agonesv1.Fleet, fieldManager string) (*FleetApplyConfiguration, error) {
+	return ExtractFleetFrom(fleet, fieldManager, "scale")
+}
+
+// ExtractFleetStatus extracts the applied configuration owned by fieldManager from
+// fleet for the status subresource.
+func ExtractFleetStatus(fleet *agonesv1.Fleet, fieldManager string) (*FleetApplyConfiguration, error) {
+	return ExtractFleetFrom(fleet, fieldManager, "status")
 }
 
 func (b FleetApplyConfiguration) IsApplyConfiguration() {}
