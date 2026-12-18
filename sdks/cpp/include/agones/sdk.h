@@ -63,6 +63,48 @@ class SDK {
   // prefix agones.dev/sdk-
   AGONES_EXPORT grpc::Status SetAnnotation(std::string key, std::string value);
 
+  // Gets a Counter, given its key.
+  AGONES_EXPORT grpc::Status GetCounter(std::string key, agones::dev::sdk::Counter* counter);
+
+  // Gets the count for a Counter, given its key.
+  AGONES_EXPORT grpc::Status GetCounterCount(std::string key, ::int64_t* count);
+
+  // Increases a Counter by a nonnegative amount.
+  AGONES_EXPORT grpc::Status IncrementCounter(std::string key, ::int64_t amount);
+
+  // Decreases a Counter by a nonnegative amount.
+  AGONES_EXPORT grpc::Status DecrementCounter(std::string key, ::int64_t amount);
+
+  // Sets the count for a Counter.
+  AGONES_EXPORT grpc::Status SetCounterCount(std::string key, ::int64_t amount);
+
+  // Gets the capacity for a Counter, given its key.
+  AGONES_EXPORT grpc::Status GetCounterCapacity(std::string key, ::int64_t* capacity);
+
+  // Sets the capacity for a Counter.
+  AGONES_EXPORT grpc::Status SetCounterCapacity(std::string key, ::int64_t amount);
+
+  // Gets a List, given its key.
+  AGONES_EXPORT grpc::Status GetListValues(std::string key, agones::dev::sdk::List* list);
+
+  // Gets the capacity for a List, given its key.
+  AGONES_EXPORT grpc::Status GetListCapacity(std::string key, ::int64_t* capacity);
+
+  // Sets the capacity for a List.
+  AGONES_EXPORT grpc::Status SetListCapacity(std::string key, ::int64_t amount);
+
+  // Checks whether a List contains a value.
+  AGONES_EXPORT grpc::Status ListContains(std::string key, std::string value, bool* contains);
+
+  // Gets the number of values in a List.
+  AGONES_EXPORT grpc::Status GetListLength(std::string key, int* length);
+
+  // Appends a value to a List.
+  AGONES_EXPORT grpc::Status AppendListValue(std::string key, std::string value);
+
+  // Deletes a value from a List.
+  AGONES_EXPORT grpc::Status DeleteListValue(std::string key, std::string value);
+
   // Watch the GameServer configuration, and fire the callback
   // when an update occurs.
   // This is a blocking function, and as such you will likely want to run it

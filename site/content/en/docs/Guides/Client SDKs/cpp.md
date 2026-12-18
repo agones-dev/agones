@@ -11,6 +11,7 @@ Check the [Client SDK Documentation]({{< relref "_index.md" >}}) for more detail
 
 ## SDK Functionality
 
+{{% feature expiryVersion="1.64.0" %}}
 | Area          | Action             | Implemented |
 |---------------|--------------------|-------------|
 | Lifecycle     | Ready              | ✔️          |
@@ -35,6 +36,33 @@ Check the [Client SDK Documentation]({{< relref "_index.md" >}}) for more detail
 | Lists         | ListContains       | ❌           |
 | Lists         | GetListLength      | ❌           |
 | Lists         | GetListValues      | ❌           |
+{{% /feature %}}
+{{% feature expiryVersion="1.64.0" %}}
+| Area          | Action             | Implemented |
+|---------------|--------------------|-------------|
+| Lifecycle     | Ready              | ✔️          |
+| Lifecycle     | Health             | ✔️          |
+| Lifecycle     | Reserve            | ✔️          |
+| Lifecycle     | Allocate           | ✔️          |
+| Lifecycle     | Shutdown           | ✔️          |
+| Configuration | GameServer         | ✔️          |
+| Configuration | WatchGameServer    | ✔️          |
+| Metadata      | SetAnnotation      | ✔️          |
+| Metadata      | SetLabel           | ✔️          |
+| Counters      | GetCounterCount    | ✔️          |
+| Counters      | SetCounterCount    | ✔️          |
+| Counters      | IncrementCounter   | ✔️          |
+| Counters      | DecrementCounter   | ✔️          |
+| Counters      | SetCounterCapacity | ✔️          |
+| Counters      | GetCounterCapacity | ✔️          |
+| Lists         | AppendListValue    | ✔️          |
+| Lists         | DeleteListValue    | ✔️          |
+| Lists         | SetListCapacity    | ✔️          |
+| Lists         | GetListCapacity    | ✔️          |
+| Lists         | ListContains       | ✔️          |
+| Lists         | GetListLength      | ✔️          |
+| Lists         | GetListValues      | ✔️          |
+{{% /feature %}}
 
 ## Installation
 
