@@ -68,6 +68,7 @@ type GameServerAllocationPolicyList struct {
 }
 
 // ConnectionInfoIterator an iterator on ClusterConnectionInfo
+// +k8s:openapi-gen=false
 type ConnectionInfoIterator struct {
 	// currPriority Current priority index from the orderedPriorities
 	currPriority int
