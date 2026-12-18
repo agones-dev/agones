@@ -38,6 +38,123 @@ void WatchUpdates(std::shared_ptr<agones::SDK> sdk) {
   });
 }
 
+bool TestCounts(const std::shared_ptr<agones::SDK>& sdk) {
+  const std::string key = "rooms";
+  int64_t counter;
+  grpc::Status status = sdk->GetCounterCount(key, &counter);
+  if (!status.ok()) {
+    std::cerr << "GetCounter failed: " << status.error_message() << "\n";
+    return false;
+  }
+  if (counter != 1) {
+    std::cerr << "Counter count should be 1, but is " << counter << "\n";
+    return false;
+  }
+
+  status = sdk->IncrementCounter(key, 9);
+  if (!status.ok()) {
+    std::cerr << "Error incrementing Counter: " << status.error_message() << "\n";
+    return false;
+  }
+
+  status = sdk->DecrementCounter(key, 10);
+  if (!status.ok()) {
+    std::cerr << "Error decrementing Counter: " << status.error_message() << "\n";
+    return false;
+  }
+
+  status = sdk->SetCounterCount(key, 10);
+  if (!status.ok()) {
+    std::cerr << "Error setting Counter count: " << status.error_message() << "\n";
+    return false;
+  }
+
+  int64_t capacity;
+  status = sdk->GetCounterCapacity(key, &capacity);
+  if (!status.ok() || capacity != 10) {
+    std::cerr << "Error getting Counter capacity: " << status.error_message() << "\n";
+    return false;
+  }
+
+  status = sdk->SetCounterCapacity(key, 1);
+  if (!status.ok()) {
+    std::cerr << "Error setting Counter capacity: " << status.error_message() << "\n";
+    return false;
+  }
+
+  return true;
+}
+
+bool TestLists(const std::shared_ptr<agones::SDK>& sdk) {
+  // LocalSDKServer starting "players": {Values: []string{"test0", "test1", "test2"}, Capacity: 100}}
+  const std::string list = "players";
+  const std::vector<std::string> vals = {"test0", "test1", "test2"};
+
+  bool contains;
+  grpc::Status status = sdk->ListContains(list, "test1", &contains);
+  if (!status.ok() || !contains) {
+    std::cerr << "List should contain value \"test1\" err: " << status.error_message() << "\n";
+    return false;
+  }
+
+  int length;
+  status = sdk->GetListLength(list, &length);
+  if (!status.ok()) {
+    std::cerr << "Error getting List length: " << status.error_message() << "\n";
+    return false;
+  } else if (length != 3) {
+    std::cerr << "List length should be 3, but is " << length << "\n";
+    return false;
+  }
+
+  agones::dev::sdk::List values;
+  status = sdk->GetListValues(list, &values);
+  if (!status.ok()) {
+    std::cerr << "Error getting List values: " << status.error_message() << "\n";
+    return false;
+  } else if (vals.size() != values.values_size() ||
+             vals[0] != values.values(0) ||
+             vals[1] != values.values(1) ||
+             vals[2] != values.values(2)) {
+    std::cerr << "List values should be {test0, test1, test2}, but is ";
+    for (const auto& v : values.values()) 
+      std::cerr << v << " ";
+      
+    std::cerr << "\n";
+    return false;
+  }
+
+  status = sdk->AppendListValue(list, "test3");
+  if (!status.ok()) {
+    std::cerr << "Unable to append value \"test3\" err: " << status.error_message() << "\n";
+    return false;
+  }
+
+  status = sdk->DeleteListValue(list, "test2");
+  if (!status.ok()) {
+    std::cerr << "Unable to delete value \"test2\" err: " << status.error_message() << "\n";
+    return false;
+  }
+
+  int64_t capacity;
+  status = sdk->GetListCapacity(list, &capacity);
+  if (!status.ok()) {
+    std::cerr << "Error getting List capacity: " << status.error_message() << "\n";
+    return false;
+  } else if (capacity != 100) {
+    std::cerr << "List capacity should be 100, but is " << capacity << "\n";
+    return false;
+  }
+
+  status = sdk->SetListCapacity(list, 2);
+  if (!status.ok()) {
+    std::cerr << "Error setting List capacity: " << status.error_message() << "\n";
+    return false;
+  }
+  
+  return true;
+}
+
 int main() {
   std::cout << "C++ Game Server has started!\n"
             << "Getting the instance of the SDK.\n" << std::flush;
@@ -108,6 +225,14 @@ int main() {
   if (!status.ok()) {
     std::cerr << "Could not run SetAnnotation(): " << status.error_message()
               << ". Exiting!\n";
+    return -1;
+  }
+
+  if (!TestCounts(sdk)) {
+    return -1;
+  }
+
+  if (!TestLists(sdk)) {
     return -1;
   }
 
