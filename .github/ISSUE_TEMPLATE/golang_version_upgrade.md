@@ -57,6 +57,7 @@ Steps to upgrade Golang version and dependencies:
   - [ ] At the root directory, run: `find . -name 'go.mod' -not -path '*/\.*' -execdir go mod tidy \;`
 
 -  [ ] Run `go mod vendor` to ensure all modules are properly updated.
+-  [ ] In the `build` directory, run `make gen-allocation-grpc gen-all-sdk-grpc` and commit any changes.
 -  [ ] In the `build` directory, run `make lint` to verify code style and linting rules.
 -  [ ] In the `build` directory, run `make test` to ensure all tests pass.
 
@@ -66,7 +67,6 @@ Steps to upgrade Golang version and dependencies:
   - [ ] In `examples/custom-controller`, run: `make cloud-build`
   - [ ] In `examples/simple-game-server`, run: `make cloud-build`
   - [ ] In `examples/supertuxkart`, run: `make cloud-build`
-  - [ ] In `examples/xonotic`, run: `make cloud-build`
 
 - [ ] Create a PR for the above changes and send for review
 

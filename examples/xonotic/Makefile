@@ -24,7 +24,7 @@
 #
 
 REPOSITORY ?=
-PROD_REPO ?= us-docker.pkg.dev/agones-images/examples
+PROD_REPO ?= ghcr.io/agones-dev/agones/examples
 
 WINDOWS_VERSIONS = ltsc2019 ltsc2022
 BUILDX_WINDOWS_BUILDER = windows-builder
@@ -97,14 +97,6 @@ build-linux-image-amd64:
 	docker build -f $(project_path)/Dockerfile --tag=$(server_tag_linux_amd64) .
 
 
-# check if hosted on Google Artifact Registry
-gar-check:
-	gcloud container images describe $(PROD_REPO)/$(server_tag)
-
 #output the tag for this image
 echo-image-tag:
 	@echo $(PROD_REPO)/$(server_tag)
-
-# build and push the xonotic image with specified tag
-cloud-build:
-	gcloud builds submit --config=cloudbuild.yaml
