@@ -40,6 +40,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/backoff"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -314,6 +315,12 @@ func GetAllocatorClient(ctx context.Context, t *testing.T, framework *e2e.Framew
 		return nil, err
 	}
 
+	dialOpts = append(dialOpts, grpc.WithKeepaliveParams(keepalive.ClientParameters{
+		Time:                10 * time.Second,
+		Timeout:             5 * time.Second,
+		PermitWithoutStream: false,
+	}))
+
 	conn, err := grpc.NewClient(requestURL, dialOpts...)
 	require.NoError(t, err, "Failed grpc.NewClient")
 	go func() {
@@ -331,7 +338,7 @@ func GetAllocatorClient(ctx context.Context, t *testing.T, framework *e2e.Framew
 
 	request := &pb.AllocationRequest{
 		Namespace:                    framework.Namespace,
-		PreferredGameServerSelectors: []*pb.GameServerSelector{{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}}},
+		PreferredGameServerSelectors: []*pb.GameServerSelector{{MatchLabels: map[string]string{agonesv1.FleetNameLabel: flt.ObjectMeta.Name}}}, //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 		Scheduling:                   pb.AllocationRequest_Packed,
 		Metadata:                     &pb.MetaPatch{Labels: map[string]string{"gslabel": "allocatedbytest"}},
 	}

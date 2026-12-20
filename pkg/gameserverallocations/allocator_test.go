@@ -43,6 +43,9 @@ import (
 // defaultTestListMaxCapacity mirrors the `gameservers.lists.maxItems` Helm default.
 const defaultTestListMaxCapacity = int64(1000)
 
+// defaultTestWasmCacheSize mirrors the `agones.allocator.wasmCacheSize` Helm default.
+const defaultTestWasmCacheSize = 10
+
 func TestAllocatorAllocate(t *testing.T) {
 	t.Parallel()
 
@@ -247,7 +250,7 @@ func TestAllocatorApplyAllocationToGameServer(t *testing.T) {
 		m.AgonesClient.AgonesV1(), m.KubeClient,
 		NewAllocationCache(m.AgonesInformerFactory.Agones().V1().GameServers(), gameservers.NewPerNodeCounter(m.KubeInformerFactory, m.AgonesInformerFactory), healthcheck.NewHandler()),
 		time.Second, 5*time.Second, 500*time.Millisecond,
-		defaultTestListMaxCapacity,
+		defaultTestListMaxCapacity, defaultTestWasmCacheSize,
 	)
 
 	gs, err := allocator.applyAllocationToGameServer(ctx, allocationv1.MetaPatch{}, &agonesv1.GameServer{}, &allocationv1.GameServerAllocation{})
@@ -291,7 +294,7 @@ func TestAllocatorApplyAllocationToGameServerCountsListsActions(t *testing.T) {
 		m.AgonesClient.AgonesV1(), m.KubeClient,
 		NewAllocationCache(m.AgonesInformerFactory.Agones().V1().GameServers(), gameservers.NewPerNodeCounter(m.KubeInformerFactory, m.AgonesInformerFactory), healthcheck.NewHandler()),
 		time.Second, 5*time.Second, 500*time.Millisecond,
-		defaultTestListMaxCapacity,
+		defaultTestListMaxCapacity, defaultTestWasmCacheSize,
 	)
 
 	ONE := int64(1)
@@ -428,7 +431,7 @@ func TestAllocationApplyAllocationError(t *testing.T) {
 		m.AgonesClient.AgonesV1(), m.KubeClient,
 		NewAllocationCache(m.AgonesInformerFactory.Agones().V1().GameServers(), gameservers.NewPerNodeCounter(m.KubeInformerFactory, m.AgonesInformerFactory), healthcheck.NewHandler()),
 		time.Second, 5*time.Second, 500*time.Millisecond,
-		defaultTestListMaxCapacity,
+		defaultTestListMaxCapacity, defaultTestWasmCacheSize,
 	)
 
 	gsa, err := allocator.applyAllocationToGameServer(ctx, allocationv1.MetaPatch{}, &agonesv1.GameServer{}, &allocationv1.GameServerAllocation{})
@@ -943,21 +946,26 @@ func TestControllerAllocationUpdateWorkers(t *testing.T) {
 
 		updated := false
 		gs1 := &agonesv1.GameServer{
-			ObjectMeta: metav1.ObjectMeta{Name: "gs1"},
+			ObjectMeta: metav1.ObjectMeta{Name: "gs1", UID: "1", ResourceVersion: "1"},
+			Status:     agonesv1.GameServerStatus{State: agonesv1.GameServerStateReady},
 		}
 		key, err := cache.MetaNamespaceKeyFunc(gs1)
 		require.NoError(t, err)
+		// the informer has the GameServer, unchanged, so it can be put back.
+		require.NoError(t, m.AgonesInformerFactory.Agones().V1().GameServers().Informer().GetIndexer().Add(gs1.DeepCopy()))
 
 		_, ok := a.allocationCache.cache.Load(key)
 		assert.False(t, ok)
 
+		original := gs1.DeepCopy()
 		r := response{
 			request: request{
 				gsa:      &allocationv1.GameServerAllocation{},
 				response: make(chan response, 1),
 				ctx:      context.Background(),
 			},
-			gs: gs1,
+			gs:       gs1,
+			original: original,
 		}
 
 		m.AgonesClient.AddReactor("update", "gameservers", func(action k8stesting.Action) (bool, k8sruntime.Object, error) {
@@ -968,7 +976,8 @@ func TestControllerAllocationUpdateWorkers(t *testing.T) {
 			assert.Equal(t, gs1.ObjectMeta.Name, gs.ObjectMeta.Name)
 			assert.Equal(t, agonesv1.GameServerStateAllocated, gs.Status.State)
 
-			return true, gs, errors.New("something went wrong")
+			// like the real client, which returns an empty GameServer on error.
+			return true, &agonesv1.GameServer{}, errors.New("something went wrong")
 		})
 
 		updateQueue := a.allocationUpdateWorkers(context.Background(), 1)
@@ -984,10 +993,13 @@ func TestControllerAllocationUpdateWorkers(t *testing.T) {
 		assert.Equal(t, gs1, r.gs)
 		agtesting.AssertNoEvent(t, m.FakeRecorder.Events)
 
+		// the GameServer is put back in the cache as it was before the allocation.
 		var cached *agonesv1.GameServer
 		cached, ok = a.allocationCache.cache.Load(key)
 		assert.True(t, ok)
-		assert.Equal(t, gs1.ObjectMeta.Name, cached.ObjectMeta.Name)
+		assert.Equal(t, original, cached)
+		assert.NotEqual(t, agonesv1.GameServerStateAllocated, cached.Status.State)
+		assert.Equal(t, 1, a.allocationCache.cache.Len())
 	})
 }
 
@@ -1110,7 +1122,8 @@ func newFakeAllocator() (*Allocator, agtesting.Mocks) {
 		time.Second,
 		5*time.Second,
 		500*time.Millisecond,
-		defaultTestListMaxCapacity)
+		defaultTestListMaxCapacity,
+		defaultTestWasmCacheSize)
 	a.recorder = m.FakeRecorder
 
 	return a, m

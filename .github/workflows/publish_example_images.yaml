@@ -58,6 +58,7 @@ jobs:
             nodejs-simple
             rust-simple
             supertuxkart
+            xonotic
           )
           # Registry paths must be lowercase.
           registry="ghcr.io/${GITHUB_REPOSITORY,,}/examples"
