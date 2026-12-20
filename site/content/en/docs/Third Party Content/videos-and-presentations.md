@@ -12,6 +12,10 @@ weight: 10
 
 {{< youtube "MUOd6IoLC5Q" >}}
 
+### Keynote: What’s Next for Agones? Planet-scale Governance (Open Source Summit Japan, 2025)
+
+{{< youtube "ZfHlK5k1jWY" >}}
+
 ### Engineering Without Limits: A Decade of Kubernetes Powering PlayStation’s Evolution (Kubecon NA, 2025)
 
 {{< youtube "goaBGk9wt0c" >}}

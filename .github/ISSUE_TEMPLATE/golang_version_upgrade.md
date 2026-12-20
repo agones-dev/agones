@@ -44,12 +44,10 @@ Steps to upgrade Golang version and dependencies:
 
 - [ ] Update the example images tag. At `build` directory, run:
 
-  - [ ] `make bump-image IMAGENAME=allocation-endpoint-proxy VERSION=<current-image-version>`
   - [ ] `make bump-image IMAGENAME=autoscaler-webhook VERSION=<current-image-version>`
   - [ ] `make bump-image IMAGENAME=crd-client VERSION=<current-image-version>`
   - [ ] `make bump-image IMAGENAME=custom-controller VERSION=<current-image-version>`
   - [ ] `make bump-image IMAGENAME=simple-game-server VERSION=<current-image-version>`
-  - [ ] `make bump-image IMAGENAME=simple-genai-game-server VERSION=<current-image-version>`
   - [ ] `make bump-image IMAGENAME=supertuxkart-example VERSION=<current-image-version>`
   - [ ] `make bump-image IMAGENAME=xonotic-example VERSION=<current-image-version>`
 
@@ -59,15 +57,13 @@ Steps to upgrade Golang version and dependencies:
   - [ ] At the root directory, run: `find . -name 'go.mod' -not -path '*/\.*' -execdir go mod tidy \;`
 
 -  [ ] Run `go mod vendor` to ensure all modules are properly updated.
+-  [ ] In the `build` directory, run `make gen-allocation-grpc gen-all-sdk-grpc` and commit any changes.
 -  [ ] In the `build` directory, run `make lint` to verify code style and linting rules.
 -  [ ] In the `build` directory, run `make test` to ensure all tests pass.
 
 - [ ] Run the following to generate and push the new example images:
 
-  - [ ] In `examples/allocation-endpoint`, run: `make cloud-build`
   - [ ] In `examples/simple-game-server`, run: `make cloud-build`
-  - [ ] In `examples/simple-genai-server`, run: `make cloud-build`
-  - [ ] In `examples/xonotic`, run: `make cloud-build`
 
 - [ ] Create a PR for the above changes and send for review
 

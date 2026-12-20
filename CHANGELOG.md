@@ -1,5 +1,88 @@
 # Changelog
 
+# [v1.63.0](https://github.com/agones-dev/agones/tree/v1.63.0) (2026-12-16)
+
+[Full Changelog](https://github.com/agones-dev/agones/compare/v1.62.0...v1.63.0)
+
+**Breaking changes**
+- Upgrade supported Kubernetes versions to 1.35, 1.36, 1.37 by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4807
+- build: regenerate grpc-gateway code for v2.34.0 by @markmandel in https://github.com/agones-dev/agones/pull/4896
+- cleanup: remove PlayerTracking from the Go SDK by @markmandel in https://github.com/agones-dev/agones/pull/4813
+- cleanup: remove PlayerTracking from the C# SDK by @markmandel in https://github.com/agones-dev/agones/pull/4772
+- cleanup: remove PlayerTracking from the Unity SDK and update unity-simple by @markmandel in https://github.com/agones-dev/agones/pull/4759
+- cleanup: remove PlayerTracking from the alpha SDK proto by @markmandel in https://github.com/agones-dev/agones/pull/4825
+- cleanup: remove PlayerTracking from the GameServer API and its feature gate by @markmandel in https://github.com/agones-dev/agones/pull/4842
+- cleanup: remove the PlayerAllocationFilter feature gate by @markmandel in https://github.com/agones-dev/agones/pull/4837
+- cleanup: remove PlayerStatus from the SDK GameServer proto by @markmandel in https://github.com/agones-dev/agones/pull/4843
+
+**Implemented enhancements**
+- Add agones.extraObjects to deploy extra manifests with the chart by @lazy-slackoth in https://github.com/agones-dev/agones/pull/4808
+- feat: add WasmAllocation dev feature gate by @markmandel in https://github.com/agones-dev/agones/pull/4851
+- ci: show the Cloud Build website preview as a GitHub Deployment by @markmandel in https://github.com/agones-dev/agones/pull/4852
+- feat: add the allocation-wasm example plugin by @markmandel in https://github.com/agones-dev/agones/pull/4865
+- feat: add a cache of compiled Wasm modules by @markmandel in https://github.com/agones-dev/agones/pull/4869
+- feat: add a Wasm plugin field to GameServerAllocation by @markmandel in https://github.com/agones-dev/agones/pull/4878
+- feat: enable ASan and UBSan for C++ SDK conformance tests by @1steve78 in https://github.com/agones-dev/agones/pull/4883
+- feat: run Wasm plugins during allocation by @markmandel in https://github.com/agones-dev/agones/pull/4892
+- feat: Wasm allocation plugins in the allocator service, and promote to Alpha by @markmandel in https://github.com/agones-dev/agones/pull/4897
+
+**Fixed bugs**
+- fix: stop entrypoint override leaking into site-deploy sub-make by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4822
+- fix: skip inactive GameServerSets held by Allocated or Reserved GameServers by @Reasonably in https://github.com/agones-dev/agones/pull/4814
+- fix: return InvalidArgument for invalid requests on the processor allocator path by @markmandel in https://github.com/agones-dev/agones/pull/4827
+- test: fix index out of range panic in extensions HA e2e tests by @markmandel in https://github.com/agones-dev/agones/pull/4838
+- ci: target current upgrade clusters in e2e_upgrade_test.sh by @amalsaidov in https://github.com/agones-dev/agones/pull/4841
+- fix: validate counter action values when allocating by @karlmoriaty in https://github.com/agones-dev/agones/pull/4846
+- Fix: processor allocator handler concurrency and reconnect issues by @lacroixthomas in https://github.com/agones-dev/agones/pull/4789
+- fix: back off recreating GameServers that become Unhealthy before Ready by @bknote71 in https://github.com/agones-dev/agones/pull/4866
+- fix: stop TestAllocatorAfterDeleteReplica hanging on a dead allocator… by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4885
+
+**Other**
+- Preparation for Release v1.63.0 by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4819
+- build: bump github.com/go-jose/go-jose/v4 from 4.1.4 to 4.1.6 in /build/agones-bot in the go_modules group across 1 directory by @dependabot[bot] in https://github.com/agones-dev/agones/pull/4818
+- build: lint nested Go modules, and fix their findings by @markmandel in https://github.com/agones-dev/agones/pull/4809
+- cleanup: fold RollingUpdateFix helpers into fleet controller by @markmandel in https://github.com/agones-dev/agones/pull/4812
+- Fix sdk-update-version for Python SDK version by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4823
+- build: enable gosec G115, and fix or justify its findings by @markmandel in https://github.com/agones-dev/agones/pull/4824
+- build: enable testifylint require-error by @markmandel in https://github.com/agones-dev/agones/pull/4828
+- cleanup: remove code that reads the PlayerTracking feature by @markmandel in https://github.com/agones-dev/agones/pull/4836
+- ci: open an issue when a new golangci-lint release is out by @markmandel in https://github.com/agones-dev/agones/pull/4835
+- site: add Annual Agones Survey banner and blog post by @markmandel in https://github.com/agones-dev/agones/pull/4844
+- Add Counter and List RPCs to stable SDK proto by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4797
+- cleanup: regenerate the allocation-endpoint API descriptor by @markmandel in https://github.com/agones-dev/agones/pull/4847
+- build: bump go.opentelemetry.io/otel/sdk from 1.45.0 to 1.47.0 in /build/agones-bot in the go_modules group across 1 directory by @dependabot[bot] in https://github.com/agones-dev/agones/pull/4849
+- build: bump the go_modules group across 2 directories with 1 update by @dependabot[bot] in https://github.com/agones-dev/agones/pull/4855
+- Add OpenSSF and Fossa Badges by @markmandel in https://github.com/agones-dev/agones/pull/4856
+- build: add minikube-push to the autoscaler-webhook example by @markmandel in https://github.com/agones-dev/agones/pull/4861
+- refactor: move Wasm and URL plugin types to pkg/apis/plugins/v1 by @markmandel in https://github.com/agones-dev/agones/pull/4860
+- fix: place the PDBs of the controller, extensions and ping in the release namespace by @lx3133584 in https://github.com/agones-dev/agones/pull/4859
+- Promote Counters and Lists to the stable Go SDK by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4857
+- Promote Counters and Lists to the stable C# SDK by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4868
+- chore: update Go to 1.26.11 by @byterotom in https://github.com/agones-dev/agones/pull/4800
+- docs: replace broken Docker Overview link by @yashwanthkumarsuruneni in https://github.com/agones-dev/agones/pull/4877
+- docs: correct Distributed fleet scale-down order from random to oldest-first by @ponyo877 in https://github.com/agones-dev/agones/pull/4873
+- build: bump actions/setup-go from 7.0.0 to 7.1.0 by @dependabot[bot] in https://github.com/agones-dev/agones/pull/4875
+- Update C# SDK docs for stable Counters and Lists by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4871
+- build: add a GitHub Action to publish example images to GHCR by @yashwanthkumarsuruneni in https://github.com/agones-dev/agones/pull/4876
+- build: publish crd-client, custom-controller and supertuxkart to GHCR by @yashwanthkumarsuruneni in https://github.com/agones-dev/agones/pull/4880
+- build: move the autoscaler-webhook example image to GHCR by @yashwanthkumarsuruneni in https://github.com/agones-dev/agones/pull/4879
+- Clean up unmaintained examples by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4874
+- docs: add Open Source Summit Japan Agones keynote to videos page by @markmandel in https://github.com/agones-dev/agones/pull/4884
+- build: bump cross-spawn from 7.0.6 to 7.1.2 in /sdks/nodejs in the npm_and_yarn group across 1 directory by @dependabot[bot] in https://github.com/agones-dev/agones/pull/4891
+- Promote Counters and Lists to the stable Rust SDK by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4882
+- docs: Add scrim to third party libraries and tools by @ponyo877 in https://github.com/agones-dev/agones/pull/4886
+- Remove 1.34 test clusters and move performance cluster to 1.36 by @Sivasankaran25 in https://github.com/agones-dev/agones/pull/4864
+
+**New Contributors**
+- @amalsaidov made their first contribution in https://github.com/agones-dev/agones/pull/4841
+- @karlmoriaty made their first contribution in https://github.com/agones-dev/agones/pull/4846
+- @lx3133584 made their first contribution in https://github.com/agones-dev/agones/pull/4859
+- @byterotom made their first contribution in https://github.com/agones-dev/agones/pull/4800
+- @yashwanthkumarsuruneni made their first contribution in https://github.com/agones-dev/agones/pull/4877
+- @ponyo877 made their first contribution in https://github.com/agones-dev/agones/pull/4873
+- @1steve78 made their first contribution in https://github.com/agones-dev/agones/pull/4883
+
+
 # [v1.62.0](https://github.com/agones-dev/agones/tree/v1.62.0) (2026-11-03)
 
 [Full Changelog](https://github.com/agones-dev/agones/compare/v1.61.0...v1.62.0)

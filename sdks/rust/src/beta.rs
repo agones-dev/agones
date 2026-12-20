@@ -38,6 +38,7 @@ impl Beta {
 
     /// get_counter_count returns the Count for a Counter, given the Counter's key (name).
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::get_counter_count instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn get_counter_count(&mut self, key: &str) -> Result<i64> {
         Ok(self
@@ -56,6 +57,7 @@ impl Beta {
     /// Note: A potential race condition here is that if count values are set from both the SDK and
     /// through the K8s API (Allocation or otherwise), since the SDK append operation back to the CRD
     /// value is batched asynchronous any value incremented past the capacity will be silently truncated.
+    #[deprecated(note = "Use Sdk::increment_counter instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn increment_counter(&mut self, key: &str, amount: i64) -> Result<()> {
         Ok(self
@@ -75,6 +77,7 @@ impl Beta {
     /// decrement_counter decreases the current count by the given nonnegative integer amount.
     /// The Counter Will not go below 0. Will execute the decrement operation against the current CRD value.
     /// Will error if the count is at 0 (to the latest knowledge of the SDK), and no decrement will occur.
+    #[deprecated(note = "Use Sdk::decrement_counter instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn decrement_counter(&mut self, key: &str, amount: i64) -> Result<()> {
         Ok(self
@@ -93,6 +96,7 @@ impl Beta {
 
     /// set_counter_count sets a count to the given value. Use with care, as this will overwrite any previous
     /// invocations’ value. Cannot be greater than Capacity.
+    #[deprecated(note = "Use Sdk::set_counter_count instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn set_counter_count(&mut self, key: &str, amount: i64) -> Result<()> {
         Ok(self
@@ -111,6 +115,7 @@ impl Beta {
 
     /// get_counter_capacity returns the Capacity for a Counter, given the Counter's key (name).
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::get_counter_capacity instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn get_counter_capacity(&mut self, key: &str) -> Result<i64> {
         Ok(self
@@ -121,6 +126,7 @@ impl Beta {
     }
 
     /// set_counter_capacity sets the capacity for the given Counter. A capacity of 0 is no capacity.
+    #[deprecated(note = "Use Sdk::set_counter_capacity instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn set_counter_capacity(&mut self, key: &str, amount: i64) -> Result<()> {
         Ok(self
@@ -139,6 +145,7 @@ impl Beta {
 
     /// get_list_capacity returns the Capacity for a List, given the List's key (name).
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::get_list_capacity instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn get_list_capacity(&mut self, key: &str) -> Result<i64> {
         Ok(self
@@ -150,6 +157,7 @@ impl Beta {
 
     /// set_list_capacity sets the capacity for a given list. Capacity must be between 0 and 1000.
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::set_list_capacity instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn set_list_capacity(&mut self, key: &str, amount: i64) -> Result<()> {
         Ok(self
@@ -169,6 +177,7 @@ impl Beta {
     /// list_contains returns if a string exists in a List's values list, given the List's key (name)
     /// and the string value. Search is case-sensitive.
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::list_contains instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn list_contains(&mut self, key: &str, value: &str) -> Result<bool> {
         Ok(self
@@ -180,6 +189,7 @@ impl Beta {
 
     /// get_list_length returns the length of the Values list for a List, given the List's key (name).
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::get_list_length instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn get_list_length(&mut self, key: &str) -> Result<usize> {
         Ok(self
@@ -191,6 +201,7 @@ impl Beta {
 
     /// get_list_values returns the Values for a List, given the List's key (name).
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::get_list_values instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn get_list_values(&mut self, key: &str) -> Result<Vec<String>> {
         Ok(self
@@ -203,6 +214,7 @@ impl Beta {
     /// append_list_value appends a string to a List's values list, given the List's key (name)
     /// and the string value. Will error if the string already exists in the list.
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::append_list_value instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn append_list_value(&mut self, key: &str, value: &str) -> Result<()> {
         Ok(self
@@ -218,6 +230,7 @@ impl Beta {
     /// delete_list_value removes a string from a List's values list, given the List's key (name)
     /// and the string value. Will error if the string does not exist in the list.
     /// Will error if the key was not predefined in the GameServer resource on creation.
+    #[deprecated(note = "Use Sdk::delete_list_value instead. Counters and Lists are now Stable, and this Beta method will be removed in a future release.")]
     #[inline]
     pub async fn delete_list_value(&mut self, key: &str, value: &str) -> Result<()> {
         Ok(self
