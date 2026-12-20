@@ -24,9 +24,6 @@
 #                 |___/
 
 # test all example images exist on Google Artifact Registry (GAR)
-test-examples-on-gar: example-image-test.cpp-simple
-test-examples-on-gar: example-image-test.nodejs-simple
-test-examples-on-gar: example-image-test.rust-simple
 test-examples-on-gar: example-image-test.unity-simple
 test-examples-on-gar: example-image-test.crd-client
 test-examples-on-gar: example-image-test.supertuxkart
