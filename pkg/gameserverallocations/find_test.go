@@ -15,6 +15,7 @@
 package gameserverallocations
 
 import (
+	"fmt"
 	"testing"
 
 	"agones.dev/agones/pkg/apis"
@@ -308,5 +309,250 @@ func TestFindGameServerForAllocationDistributed(t *testing.T) {
 	}
 
 	assert.FailNow(t, "We should get a different gameserver by now")
+}
 
+func TestFindGameServerForAllocationSelectorPriority(t *testing.T) {
+	t.Parallel()
+
+	ready := agonesv1.GameServerStateReady
+	newGS := func(name, tier string, state agonesv1.GameServerState) *agonesv1.GameServer {
+		return &agonesv1.GameServer{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      name,
+				Namespace: defaultNs,
+				Labels:    map[string]string{"tier": tier},
+			},
+			Status: agonesv1.GameServerStatus{
+				NodeName: "node1",
+				State:    state,
+			},
+		}
+	}
+
+	threeSelectors := []allocationv1.GameServerSelector{
+		{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{"tier": "gold"}}, GameServerState: &ready},
+		{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{"tier": "silver"}}, GameServerState: &ready},
+		{LabelSelector: metav1.LabelSelector{MatchLabels: map[string]string{"tier": "bronze"}}, GameServerState: &ready},
+	}
+
+	t.Run("packed", func(t *testing.T) {
+		t.Parallel()
+
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Packed,
+				Selectors:  threeSelectors,
+			},
+		}
+
+		list := []*agonesv1.GameServer{
+			newGS("gs-bronze", "bronze", agonesv1.GameServerStateReady),
+			newGS("gs-silver-1", "silver", agonesv1.GameServerStateReady),
+			newGS("gs-silver-2", "silver", agonesv1.GameServerStateReady),
+			newGS("gs-gold-alloc", "gold", agonesv1.GameServerStateAllocated),
+			newGS("gs-gold-ready", "gold", agonesv1.GameServerStateReady),
+		}
+
+		gs, idx, err := findGameServerForAllocation(gsa, list)
+		require.NoError(t, err)
+		assert.Equal(t, "gs-gold-ready", gs.ObjectMeta.Name)
+		assert.Equal(t, 4, idx)
+
+		gs, idx, err = findGameServerForAllocation(gsa, list[:4])
+		require.NoError(t, err)
+		assert.Equal(t, "gs-silver-1", gs.ObjectMeta.Name)
+		assert.Equal(t, 1, idx)
+	})
+
+	t.Run("distributed", func(t *testing.T) {
+		t.Parallel()
+
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Distributed,
+				Selectors:  threeSelectors,
+			},
+		}
+
+		list := []*agonesv1.GameServer{
+			newGS("gs-bronze-1", "bronze", agonesv1.GameServerStateReady),
+			newGS("gs-bronze-2", "bronze", agonesv1.GameServerStateReady),
+			newGS("gs-silver-1", "silver", agonesv1.GameServerStateReady),
+			newGS("gs-gold-1", "gold", agonesv1.GameServerStateReady),
+		}
+
+		for range 20 {
+			gs, idx, err := findGameServerForAllocation(gsa, list)
+			require.NoError(t, err)
+			assert.Equal(t, "gs-gold-1", gs.ObjectMeta.Name)
+			assert.Equal(t, list[idx], gs)
+		}
+
+		for range 20 {
+			gs, idx, err := findGameServerForAllocation(gsa, list[:3])
+			require.NoError(t, err)
+			assert.Equal(t, "gs-silver-1", gs.ObjectMeta.Name)
+			assert.Equal(t, list[idx], gs)
+		}
+	})
+
+	t.Run("distributed single element", func(t *testing.T) {
+		t.Parallel()
+
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Distributed,
+				Selectors:  threeSelectors,
+			},
+		}
+
+		gs, idx, err := findGameServerForAllocation(gsa, []*agonesv1.GameServer{
+			newGS("gs-bronze", "bronze", agonesv1.GameServerStateReady),
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "gs-bronze", gs.ObjectMeta.Name)
+		assert.Equal(t, 0, idx)
+
+		gs, idx, err = findGameServerForAllocation(gsa, []*agonesv1.GameServer{
+			newGS("gs-other", "copper", agonesv1.GameServerStateReady),
+		})
+		require.ErrorIs(t, err, ErrNoGameServer)
+		assert.Nil(t, gs)
+		assert.Equal(t, 0, idx)
+	})
+
+	t.Run("empty selectors and invalid scheduling", func(t *testing.T) {
+		t.Parallel()
+
+		gsaNoSel := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec:       allocationv1.GameServerAllocationSpec{Scheduling: apis.Packed},
+		}
+		gs, idx, err := findGameServerForAllocation(gsaNoSel, []*agonesv1.GameServer{
+			newGS("gs-1", "gold", agonesv1.GameServerStateReady),
+		})
+		require.ErrorIs(t, err, ErrNoGameServer)
+		assert.Nil(t, gs)
+		assert.Equal(t, 0, idx)
+
+		gsaInvalid := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec:       allocationv1.GameServerAllocationSpec{Scheduling: apis.SchedulingStrategy("Invalid")},
+		}
+		gs, idx, err = findGameServerForAllocation(gsaInvalid, nil)
+		require.Error(t, err)
+		require.NotErrorIs(t, err, ErrNoGameServer)
+		assert.Nil(t, gs)
+		assert.Equal(t, -1, idx)
+	})
+}
+
+func BenchmarkFindGameServerForAllocation(b *testing.B) {
+	const total = 1000
+	ready := agonesv1.GameServerStateReady
+
+	makeList := func(allocatedCount int) []*agonesv1.GameServer {
+		list := make([]*agonesv1.GameServer, total)
+		for i := range total {
+			state := agonesv1.GameServerStateReady
+			if i < allocatedCount {
+				state = agonesv1.GameServerStateAllocated
+			}
+			list[i] = &agonesv1.GameServer{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      fmt.Sprintf("gs-%d", i),
+					Namespace: defaultNs,
+					Labels: map[string]string{
+						"agones.dev/fleet": "fleet-a",
+						"region":           "us-west",
+						"mode":             "ranked",
+					},
+				},
+				Status: agonesv1.GameServerStatus{
+					NodeName: fmt.Sprintf("node-%d", i/50),
+					State:    state,
+				},
+			}
+		}
+		return list
+	}
+
+	twoSel := []allocationv1.GameServerSelector{
+		{
+			LabelSelector: metav1.LabelSelector{
+				MatchLabels: map[string]string{"agones.dev/fleet": "fleet-a", "region": "us-west", "preferred": "true"},
+			},
+			GameServerState: &ready,
+		},
+		{
+			LabelSelector: metav1.LabelSelector{
+				MatchLabels: map[string]string{"agones.dev/fleet": "fleet-a", "region": "us-west"},
+			},
+			GameServerState: &ready,
+		},
+	}
+
+	b.Run("Packed_Ready1000_1Sel", func(b *testing.B) {
+		list := makeList(0)
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Packed,
+				Selectors:  twoSel[1:],
+			},
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _, _ = findGameServerForAllocation(gsa, list)
+		}
+	})
+
+	b.Run("Packed_Util90_2Sel_Hit", func(b *testing.B) {
+		list := makeList(900)
+		list[900].ObjectMeta.Labels["preferred"] = "true"
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Packed,
+				Selectors:  twoSel,
+			},
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _, _ = findGameServerForAllocation(gsa, list)
+		}
+	})
+
+	b.Run("Packed_Util90_2Sel_Fallback", func(b *testing.B) {
+		list := makeList(900)
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Packed,
+				Selectors:  twoSel,
+			},
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _, _ = findGameServerForAllocation(gsa, list)
+		}
+	})
+
+	b.Run("Distributed_Ready1000_1Sel", func(b *testing.B) {
+		list := makeList(0)
+		gsa := &allocationv1.GameServerAllocation{
+			ObjectMeta: metav1.ObjectMeta{Namespace: defaultNs},
+			Spec: allocationv1.GameServerAllocationSpec{
+				Scheduling: apis.Distributed,
+				Selectors:  twoSel[1:],
+			},
+		}
+		b.ReportAllocs()
+		for b.Loop() {
+			_, _, _ = findGameServerForAllocation(gsa, list)
+		}
+	})
 }
