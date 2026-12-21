@@ -24,7 +24,7 @@
 #
 
 REPOSITORY ?=
-PROD_REPO ?= us-docker.pkg.dev/agones-images/examples
+PROD_REPO ?= ghcr.io/agones-dev/agones/examples
 MINIKUBE ?= minikube
 MINIKUBE_PROFILE ?= agones
 
@@ -60,10 +60,6 @@ minikube-push:
 	$(MINIKUBE) image load $(server_tag) -p $(MINIKUBE_PROFILE)
 	$(MINIKUBE) image tag $(server_tag) $(PROD_REPO)/$(server_tag) -p $(MINIKUBE_PROFILE)
 
-# check if hosted on Google Artifact Registry
-gar-check:
-	gcloud container images describe $(PROD_REPO)/$(server_tag)
-
 #output the tag for this image
 echo-image-tag:
 	@echo $(PROD_REPO)/$(server_tag)
@@ -71,7 +67,3 @@ echo-image-tag:
 # Push the docker image
 push: build
 	docker push $(server_tag)
-
-# build and push the nodejs-simple image with specified tag
-cloud-build:
-	cd $(root_path) && gcloud builds submit --config=./examples/nodejs-simple/cloudbuild.yaml

@@ -26,5 +26,5 @@ spec:
     spec:
       containers:
         - name: rust-simple
-          image: us-docker.pkg.dev/agones-images/examples/rust-simple-server:0.14
+          image: ghcr.io/agones-dev/agones/examples/rust-simple-server:0.14
           imagePullPolicy: Always

@@ -24,7 +24,7 @@
 #
 
 REPOSITORY ?=
-PROD_REPO ?= us-docker.pkg.dev/agones-images/examples
+PROD_REPO ?= ghcr.io/agones-dev/agones/examples
 version := 0.16
 ifeq ($(REPOSITORY),)
 	server_tag := custom-controller:$(version)
@@ -46,14 +46,6 @@ build:
 push: build
 	docker push $(server_tag)
 
-# check if hosted on Google Artifact Registry
-gar-check:
-	gcloud container images describe $(PROD_REPO)/$(server_tag)
-
 #output the tag for this image
 echo-image-tag:
 	@echo $(PROD_REPO)/$(server_tag)
-
-# build and push the example custom controller image with specified tag
-cloud-build:
-	gcloud builds submit --config=cloudbuild.yaml
