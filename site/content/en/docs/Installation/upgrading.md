@@ -277,6 +277,30 @@ SDK compatibility with release 1.41.0. \
 The Actions may differ from the [Client SDK]({{< relref "Client SDKs">}}) depending on how each
 Client SDK is implemented.
 
+{{% feature expiryVersion="1.64.0" %}}
+
+| Area            | Action              | Stable | Beta   | Alpha  |
+| --------------- | ------------------- | ------ | ------ | ------ |
+| Lifecycle       | Ready               | Legacy |        |        |
+| Lifecycle       | Health              | Legacy |        |        |
+| Lifecycle       | Reserve             | Legacy |        |        |
+| Lifecycle       | Allocate            | Legacy |        |        |
+| Lifecycle       | Shutdown            | Legacy |        |        |
+| Configuration   | GetGameServer       | Legacy |        |        |
+| Configuration   | WatchGameServer     | Legacy |        |        |
+| Metadata        | SetAnnotation       | Legacy |        |        |
+| Metadata        | SetLabel            | Legacy |        |        |
+| Counters        | GetCounter          |        | 1.41.0 | 1.37.0 |
+| Counters        | UpdateCounter       |        | 1.41.0 | 1.37.0 |
+| Lists           | GetList             |        | 1.41.0 | 1.37.0 |
+| Lists           | UpdateList          |        | 1.41.0 | 1.37.0 |
+| Lists           | AddListValue        |        | 1.41.0 | 1.37.0 |
+| Lists           | RemoveListValue     |        | 1.41.0 | 1.37.0 |
+
+{{% /feature %}}
+
+{{% feature publishVersion="1.64.0" %}}
+
 | Area            | Action              | Stable | Beta   | Alpha  |
 | --------------- | ------------------- | ------ | ------ | ------ |
 | Lifecycle       | Ready               | Legacy |        |        |
@@ -294,3 +318,5 @@ Client SDK is implemented.
 | Lists           | UpdateList          | 1.64.0 | 1.41.0 | 1.37.0 |
 | Lists           | AddListValue        | 1.64.0 | 1.41.0 | 1.37.0 |
 | Lists           | RemoveListValue     | 1.64.0 | 1.41.0 | 1.37.0 |
+
+{{% /feature %}}

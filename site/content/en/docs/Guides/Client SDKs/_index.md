@@ -249,11 +249,138 @@ in [SetLabel(...)](#setlabelkey-value) above. The isolation is also important as
 Setting `GameServer` annotations can be useful if you want information from your running game server process to be 
 observable through the Kubernetes API.
 
+{{% feature expiryVersion="1.64.0" %}}
+
+### Counters And Lists
+
+{{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+
+The `Counters` and `Lists` features in the SDK offer a flexible configuration for tracking various entities like 
+players, rooms, and sessions.
+
+Declared keys and default values for Counters and Lists are specified in
+[`GameServer.Spec.Counters` and `GameServer.Spec.Lists`][gameserverspec] respectively.
+
+Modified Counter and List values and capacities will be updated
+in [`GameServer.Status.Counters` and `GameServer.Status.Lists`][gameserverstatus] respectively.
+
+{{% alert title="Note" color="info" %}}
+The SDK batches mutation operations every 1 second for performance reasons. However, changes made and subsequently 
+retrieved through the SDK will be atomically accurate through the SDK, as those values are tracked within the 
+SDK Server sidecar process.
+
+Changes made through Allocation or the Kubernetes API to
+[`GameServer.Spec.Counters` and `GameServer.Spec.Lists`]({{< ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerSpec" >}})
+will be eventually consistent when being retrieved through the SDK.
+
+Since the Agones SDK server batches the update operations of 
+[`GameServer.Status.Counters` and `GameServer.Status.Lists`]({{<ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerStatus" >}})
+asynchronously, this means that if you update 
+[`GameServer.status`]({{< ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerStatus" >}}) values
+through both the SDK and the Allocation/Kubernetes API, the batch processing may silently truncate some of those values
+to the capacity of that Counter or List.
+
+{{% /alert %}}
+
+#### Counters
+
+All functions will return an error if the specified `key` is not predefined in the 
+[`GameServer.Spec.Counters`][gameserverspec] resource configuration.
+
+**Note:** For Counters, the default setting for the capacity is preset to 1000. It is recommended to avoid configuring the capacity to max(int64), as doing so could cause problems with [JSON Patch operations](https://github.com/agones-dev/agones/issues/3636).
+
+##### Beta().GetCounterCount(key)
+
+This function retrieves either the [`GameServer.Status.Counters[key].Count`][gameserverstatus] or the SDK awaiting-batch
+value for a given key, whichever is most up to date.
+
+##### Beta().SetCounterCount(key, amount)
+
+This function sets the value of [`GameServer.Status.Counters[key].Count`][gameserverstatus] for the given key to the
+passed in amount. This operation overwrites any previous values and the new value cannot exceed the Counter's capacity.
+
+##### Beta().IncrementCounter(key, amount)
+
+This function increments [`GameServer.Status.Counters[key].Count`][gameserverstatus] for the given key by the passed in
+non-negative amount. The function returns an error if the Counter is already at capacity (at time of operation),
+indicating no increment will occur.
+
+##### Beta().DecrementCounter(key, amount)
+
+This function decreases [`GameServer.Status.Counters[key].Count`][gameserverstatus] for the given key by the passed in
+non-negative amount. It returns an error if the Counter's count is already at zero.
+
+##### Beta().SetCounterCapacity(key, amount)
+
+This function sets the maximum [`GameServer.Status.Counters[key].Capacity`][gameserverstatus] for the given key by the
+passed in non-negative amount. A capacity value of 0 indicates no capacity limit.
+
+##### Beta().GetCounterCapacity(key)
+
+This function retrieves either the [`GameServer.Status.Counters[key].Capacity`][gameserverstatus] or the SDK
+awaiting-batch value for the given key, whichever is most up to date.
+
+#### Lists
+
+All functions will return an error if the specified `key` is not predefined in the 
+[`GameServer.Spec.Lists`][gameserverspec] resource configuration.
+
+##### Beta().AppendListValue(key, value)
+
+This function appends the specified string value to the List
+in [`GameServer.Status.Lists[key].Values`][gameserverstatus].
+
+An error is returned if the string already exists in the list or if the list is at capacity.
+
+##### Beta().DeleteListValue(key, value)
+
+This function removes the specified string value from the List
+in [`GameServer.Status.Lists[key].Values`][gameserverstatus].
+
+An error is returned if the string does not exist in the list.
+
+##### Beta().SetListCapacity(key, amount)
+
+This function sets the maximum capacity for the List at [`GameServer.Status.Lists[key].Capacity`][gameserverstatus].
+
+The capacity value is required to be between 0 and 1000.
+
+##### Beta().GetListCapacity(key)
+
+This function retrieves either the [`GameServer.Status.Lists[key].Capacity`][gameserverstatus] or the SDK
+awaiting-batch value for the given key, whichever is most up to date.
+
+##### Beta().GetListValues(key)
+
+This function retrieves either the [`GameServer.Status.Lists[key].Values`][gameserverstatus] or the SDK
+awaiting-batch values array for the given key, whichever is most up to date.
+
+##### Beta().ListContains(key, value)
+
+Convenience function, which returns if the specific string value exists in the results
+of [`Beta().GetListValues(key)`](#betagetlistvalueskey).
+
+##### Beta().GetListLength(key)
+
+Convenience function, which retrieves the length of the results of [`Beta().GetListValues(key)`](#betagetlistvalueskey).
+
+[gameserverspec]: {{< ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerSpec" >}}
+[gameserverstatus]: {{< ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerStatus" >}}
+
+## Writing your own SDK
+
+If there isn't an SDK for the language and platform you are looking for, you have several options:
+
+{{% /feature %}}
+
+{{% feature publishVersion="1.64.0" %}}
+
 ### Counters And Lists
 
 {{% alert title="Note" color="info" %}}
-Counters and Lists are Stable. The `Beta()` variants of these functions are deprecated, still work, and will be removed
-in a future release; use the functions below instead.
+Counters and Lists are Stable starting in Agones 1.64.0. For SDKs with a stable Counter/List interface, the
+`Beta()` variants are deprecated and will be removed in a future release; use the functions below instead.
+The Python SDK currently exposes these functions only through `sdk.beta`.
 {{% /alert %}}
 
 The `Counters` and `Lists` features in the SDK offer a flexible configuration for tracking various entities like 
@@ -371,6 +498,8 @@ Convenience function, which retrieves the length of the results of [`Beta().GetL
 ## Writing your own SDK
 
 If there isn't an SDK for the language and platform you are looking for, you have several options:
+
+{{% /feature %}}
 
 ### gRPC Client Generation
 
