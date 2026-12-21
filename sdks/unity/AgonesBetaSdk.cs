@@ -31,6 +31,8 @@ namespace Agones
 {
     /// <summary>
     /// Agones Beta SDK for Unity.
+    /// The Counters and Lists methods on AgonesBetaSdk are deprecated, as Counters and Lists are now Stable.
+    /// Use the equivalent methods on <see cref="AgonesSdk"/> instead.
     /// </summary>
     public class AgonesBetaSdk : AgonesSdk
     {
@@ -41,7 +43,8 @@ namespace Agones
         /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
         /// </summary>
         /// <returns>The counter's count</returns>
-        public async Task<long> GetCounterCount(string key)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.GetCounterCount instead. This Beta method will be removed in a future release.")]
+        public new async Task<long> GetCounterCount(string key)
         {
             var result = await SendRequestAsync($"/v1beta1/counters/{key}", "{}", UnityWebRequest.kHttpVerbGET);
             if (!result.ok)
@@ -79,7 +82,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> IncrementCounter(string key, long amount)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.IncrementCounter instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> IncrementCounter(string key, long amount)
         {
             if (amount < 0)
             {
@@ -98,7 +102,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> DecrementCounter(string key, long amount)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.DecrementCounter instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> DecrementCounter(string key, long amount)
         {
             if (amount < 0)
             {
@@ -120,7 +125,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> SetCounterCount(string key, long amount)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.SetCounterCount instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> SetCounterCount(string key, long amount)
         {
             string json = JsonUtility.ToJson(new CounterSetRequest {count = amount});
             return await SendRequestAsync($"/v1beta1/counters/{key}", json, "PATCH").ContinueWith(task => task.Result.ok);
@@ -131,7 +137,8 @@ namespace Agones
         /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
         /// </summary>
         /// <returns>The Counter's capacity</returns>
-        public async Task<long> GetCounterCapacity(string key)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.GetCounterCapacity instead. This Beta method will be removed in a future release.")]
+        public new async Task<long> GetCounterCapacity(string key)
         {
             var result =  await SendRequestAsync($"/v1beta1/counters/{key}", "{}", UnityWebRequest.kHttpVerbGET);
             if (!result.ok)
@@ -161,7 +168,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> SetCounterCapacity(string key, long amount)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.SetCounterCapacity instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> SetCounterCapacity(string key, long amount)
         {
             string json = JsonUtility.ToJson(new CounterSetCapacityRequest {capacity = amount});
             return await SendRequestAsync($"/v1beta1/counters/{key}", json, "PATCH").ContinueWith(task => task.Result.ok);
@@ -172,7 +180,8 @@ namespace Agones
         /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
         /// </summary>
         /// <returns>The List's capacity</returns>
-        public async Task<long> GetListCapacity(string key)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.GetListCapacity instead. This Beta method will be removed in a future release.")]
+        public new async Task<long> GetListCapacity(string key)
         {
             var result =  await SendRequestAsync($"/v1beta1/lists/{key}", "{}", UnityWebRequest.kHttpVerbGET);
             if (!result.ok)
@@ -202,7 +211,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> SetListCapacity(string key, long amount)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.SetListCapacity instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> SetListCapacity(string key, long amount)
         {
             string json = JsonUtility.ToJson(new ListSetCapacityRequest {
                 capacity = amount
@@ -216,7 +226,8 @@ namespace Agones
         /// Always returns false if the key was not predefined in the GameServer resource on creation.
         /// </summary>
         /// <returns>True if the value is found in the List</returns>
-        public async Task<bool> ListContains(string key, string value)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.ListContains instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> ListContains(string key, string value)
         {
             var result =  await SendRequestAsync($"/v1beta1/lists/{key}", "{}", UnityWebRequest.kHttpVerbGET);
             
@@ -240,7 +251,8 @@ namespace Agones
         /// Always returns 0 if the key was not predefined in the GameServer resource on creation.
         /// </summary>
         /// <returns>The length of List's values array</returns>
-        public async Task<int> GetListLength(string key)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.GetListLength instead. This Beta method will be removed in a future release.")]
+        public new async Task<int> GetListLength(string key)
         {
             var result =  await SendRequestAsync($"/v1beta1/lists/{key}", "{}", UnityWebRequest.kHttpVerbGET);
             
@@ -264,7 +276,8 @@ namespace Agones
         /// Always returns an empty list if the key was not predefined in the GameServer resource on creation.
         /// </summary>
         /// <returns>The List's values array</returns>
-        public async Task<List<string>> GetListValues(string key)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.GetListValues instead. This Beta method will be removed in a future release.")]
+        public new async Task<List<string>> GetListValues(string key)
         {
             var result =  await SendRequestAsync($"/v1beta1/lists/{key}", "{}", UnityWebRequest.kHttpVerbGET);
             
@@ -296,7 +309,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> AppendListValue(string key, string value)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.AppendListValue instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> AppendListValue(string key, string value)
         {
             string json = JsonUtility.ToJson(new ListUpdateValuesRequest {value = value});
             return await SendRequestAsync($"/v1beta1/lists/{key}:addValue", json, "POST").ContinueWith(task => task.Result.ok);
@@ -310,7 +324,8 @@ namespace Agones
         /// <returns>
         /// A task that represents the asynchronous operation and returns true if the request was successful.
         /// </returns>
-        public async Task<bool> DeleteListValue(string key, string value)
+        [Obsolete("Counters and Lists are now Stable. Use AgonesSdk.DeleteListValue instead. This Beta method will be removed in a future release.")]
+        public new async Task<bool> DeleteListValue(string key, string value)
         {
             string json = JsonUtility.ToJson(new ListUpdateValuesRequest {value = value});
             return await SendRequestAsync($"/v1beta1/lists/{key}:removeValue", json, "POST").ContinueWith(task => task.Result.ok);
