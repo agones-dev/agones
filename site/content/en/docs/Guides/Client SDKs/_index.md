@@ -486,11 +486,11 @@ awaiting-batch values array for the given key, whichever is most up to date.
 ##### ListContains(key, value)
 
 Convenience function, which returns if the specific string value exists in the results
-of [`Beta().GetListValues(key)`](#betagetlistvalueskey).
+of [`GetListValues(key)`](#getlistvalueskey).
 
 ##### GetListLength(key)
 
-Convenience function, which retrieves the length of the results of [`Beta().GetListValues(key)`](#betagetlistvalueskey).
+Convenience function, which retrieves the length of the results of [`GetListValues(key)`](#getlistvalueskey).
 
 [gameserverspec]: {{< ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerSpec" >}}
 [gameserverstatus]: {{< ref "/docs/Reference/agones_crd_api_reference.html#agones.dev/v1.GameServerStatus" >}}
