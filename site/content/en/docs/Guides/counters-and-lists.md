@@ -7,8 +7,6 @@ description: >
   Track, allocate and auto-scale based on user defined counters and lists stored on a `GameServer`.
 ---
 
-{{< beta title="Counters and Lists" gate="CountsAndLists" >}}
-
 Counters and Lists is provided as a way to track arbitrary integer counter values as well as
 lists of values against a `GameServer` by a user provided key. 
 
@@ -92,11 +90,11 @@ Counter and Lists values can be accessed through the Agones SDK when that inform
 server process.
 
 For example, to retrieve the above `room` counter, each language SDK has some implementation of the
-[`SDK.Beta().GetCounterCount("room")`]({{< ref "/docs/Guides/Client SDKs/_index.md#betagetcountercountkey" >}}) 
+[`SDK.GetCounterCount("room")`]({{< ref "/docs/Guides/Client SDKs/_index.md#getcountercountkey" >}}) 
 function 
 that returns
 the current value of the counter. Similarly, to retrieve the `players` list, we can use the
-[`SDK.Beta().GetListValues("players")`]({{< ref "/docs/Guides/Client SDKs/_index.md#betagetlistvalueskey" >}})
+[`SDK.GetListValues("players")`]({{< ref "/docs/Guides/Client SDKs/_index.md#getlistvalueskey" >}})
 function.
 
 The special ability of the SDK retrieval operations, is that is also tracks any modifications that have been made
@@ -119,9 +117,9 @@ Counter and Lists values can be modified through the Agones SDK when you wish to
 within your game server process.
 
 For example, to increment the above `room` counter by 1, each language SDK has some implementation of the
-[`SDK.Beta().IncrementCounter("room", 1)`]({{< ref "/docs/Guides/Client SDKs/_index.md#betaincrementcounterkey-amount" >}}) 
+[`SDK.IncrementCounter("room", 1)`]({{< ref "/docs/Guides/Client SDKs/_index.md#incrementcounterkey-amount" >}}) 
 function thatincrements the counter by 1. Similarly, to add the value `player1` to the `players` list, we can use the
-[`SDK.Beta().AppendListValue("players", "player1")`]({{< ref "/docs/Guides/Client SDKs/_index.md#betaappendlistvaluekey-value" >}})
+[`SDK.AppendListValue("players", "player1")`]({{< ref "/docs/Guides/Client SDKs/_index.md#appendlistvaluekey-value" >}})
 function.
 
 See the [SDK Guide]({{< ref "/docs/Guides/Client SDKs/_index.md" >}}) for the full set of modification functions 

@@ -19,10 +19,10 @@ make test-e2e
 ```
 
 To run a single test on your kubectl configured cluster you can optionally include any flags listed
-in e2e test args in the agones/build/Makefile such as `FEATURE_GATES="CountsAndLists=true"`:
+in e2e test args in the agones/build/Makefile such as `FEATURE_GATES="RollingUpdateSurge=true"`:
 
 ```
-FEATURE_GATES="CountsAndLists=true" go test -race -run ^TestCounterAutoscaler$
+FEATURE_GATES="RollingUpdateSurge=true" go test -race -run ^TestFleetRollingUpdate$
 ```
 
 To run on minikube use the special target:

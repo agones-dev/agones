@@ -206,9 +206,6 @@ func TestHighDensityGameServerFlow(t *testing.T) {
 }
 
 func TestCounterAndListGameServerAllocation(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.SkipNow()
-	}
 	t.Parallel()
 	ctx := context.Background()
 	client := framework.AgonesClient.AgonesV1()
@@ -586,9 +583,6 @@ func TestCounterAndListGameServerAllocation(t *testing.T) {
 }
 
 func TestCounterGameServerAllocationActions(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.SkipNow()
-	}
 	t.Parallel()
 	ctx := context.Background()
 	client := framework.AgonesClient.AgonesV1()
@@ -808,9 +802,6 @@ func TestCounterGameServerAllocationActions(t *testing.T) {
 }
 
 func TestListGameServerAllocationActions(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.SkipNow()
-	}
 	t.Parallel()
 	ctx := context.Background()
 	client := framework.AgonesClient.AgonesV1()

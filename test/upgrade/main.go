@@ -153,6 +153,9 @@ type versionMappings struct {
 type featureGates struct {
 	AlphaGates []string `json:"alphaGates"`
 	BetaGates  []string `json:"betaGates"`
+	// StableGates are gates that have graduated, and are only listed so upgrades from a version
+	// that still had the gate don't fail on an unknown flag.
+	StableGates []string `json:"stableGates"`
 }
 
 type configTest struct {

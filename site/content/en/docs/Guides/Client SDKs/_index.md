@@ -251,7 +251,10 @@ observable through the Kubernetes API.
 
 ### Counters And Lists
 
-{{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% alert title="Note" color="info" %}}
+Counters and Lists are Stable. The `Beta()` variants of these functions are deprecated, still work, and will be removed
+in a future release; use the functions below instead.
+{{% /alert %}}
 
 The `Counters` and `Lists` features in the SDK offer a flexible configuration for tracking various entities like 
 players, rooms, and sessions.
@@ -287,33 +290,33 @@ All functions will return an error if the specified `key` is not predefined in t
 
 **Note:** For Counters, the default setting for the capacity is preset to 1000. It is recommended to avoid configuring the capacity to max(int64), as doing so could cause problems with [JSON Patch operations](https://github.com/agones-dev/agones/issues/3636).
 
-##### Beta().GetCounterCount(key)
+##### GetCounterCount(key)
 
 This function retrieves either the [`GameServer.Status.Counters[key].Count`][gameserverstatus] or the SDK awaiting-batch
 value for a given key, whichever is most up to date.
 
-##### Beta().SetCounterCount(key, amount)
+##### SetCounterCount(key, amount)
 
 This function sets the value of [`GameServer.Status.Counters[key].Count`][gameserverstatus] for the given key to the
 passed in amount. This operation overwrites any previous values and the new value cannot exceed the Counter's capacity.
 
-##### Beta().IncrementCounter(key, amount)
+##### IncrementCounter(key, amount)
 
 This function increments [`GameServer.Status.Counters[key].Count`][gameserverstatus] for the given key by the passed in
 non-negative amount. The function returns an error if the Counter is already at capacity (at time of operation),
 indicating no increment will occur.
 
-##### Beta().DecrementCounter(key, amount)
+##### DecrementCounter(key, amount)
 
 This function decreases [`GameServer.Status.Counters[key].Count`][gameserverstatus] for the given key by the passed in
 non-negative amount. It returns an error if the Counter's count is already at zero.
 
-##### Beta().SetCounterCapacity(key, amount)
+##### SetCounterCapacity(key, amount)
 
 This function sets the maximum [`GameServer.Status.Counters[key].Capacity`][gameserverstatus] for the given key by the
 passed in non-negative amount. A capacity value of 0 indicates no capacity limit.
 
-##### Beta().GetCounterCapacity(key)
+##### GetCounterCapacity(key)
 
 This function retrieves either the [`GameServer.Status.Counters[key].Capacity`][gameserverstatus] or the SDK
 awaiting-batch value for the given key, whichever is most up to date.
@@ -323,42 +326,42 @@ awaiting-batch value for the given key, whichever is most up to date.
 All functions will return an error if the specified `key` is not predefined in the 
 [`GameServer.Spec.Lists`][gameserverspec] resource configuration.
 
-##### Beta().AppendListValue(key, value)
+##### AppendListValue(key, value)
 
 This function appends the specified string value to the List
 in [`GameServer.Status.Lists[key].Values`][gameserverstatus].
 
 An error is returned if the string already exists in the list or if the list is at capacity.
 
-##### Beta().DeleteListValue(key, value)
+##### DeleteListValue(key, value)
 
 This function removes the specified string value from the List
 in [`GameServer.Status.Lists[key].Values`][gameserverstatus].
 
 An error is returned if the string does not exist in the list.
 
-##### Beta().SetListCapacity(key, amount)
+##### SetListCapacity(key, amount)
 
 This function sets the maximum capacity for the List at [`GameServer.Status.Lists[key].Capacity`][gameserverstatus].
 
 The capacity value is required to be between 0 and 1000.
 
-##### Beta().GetListCapacity(key)
+##### GetListCapacity(key)
 
 This function retrieves either the [`GameServer.Status.Lists[key].Capacity`][gameserverstatus] or the SDK
 awaiting-batch value for the given key, whichever is most up to date.
 
-##### Beta().GetListValues(key)
+##### GetListValues(key)
 
 This function retrieves either the [`GameServer.Status.Lists[key].Values`][gameserverstatus] or the SDK
 awaiting-batch values array for the given key, whichever is most up to date.
 
-##### Beta().ListContains(key, value)
+##### ListContains(key, value)
 
 Convenience function, which returns if the specific string value exists in the results
 of [`Beta().GetListValues(key)`](#betagetlistvalueskey).
 
-##### Beta().GetListLength(key)
+##### GetListLength(key)
 
 Convenience function, which retrieves the length of the results of [`Beta().GetListValues(key)`](#betagetlistvalueskey).
 

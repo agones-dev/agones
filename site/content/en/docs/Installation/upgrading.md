@@ -288,9 +288,9 @@ Client SDK is implemented.
 | Configuration   | WatchGameServer     | Legacy |        |        |
 | Metadata        | SetAnnotation       | Legacy |        |        |
 | Metadata        | SetLabel            | Legacy |        |        |
-| Counters        | GetCounter          |        | 1.41.0 | 1.37.0 |
-| Counters        | UpdateCounter       |        | 1.41.0 | 1.37.0 |
-| Lists           | GetList             |        | 1.41.0 | 1.37.0 |
-| Lists           | UpdateList          |        | 1.41.0 | 1.37.0 |
-| Lists           | AddListValue        |        | 1.41.0 | 1.37.0 |
-| Lists           | RemoveListValue     |        | 1.41.0 | 1.37.0 |
+| Counters        | GetCounter          | 1.64.0 | 1.41.0 | 1.37.0 |
+| Counters        | UpdateCounter       | 1.64.0 | 1.41.0 | 1.37.0 |
+| Lists           | GetList             | 1.64.0 | 1.41.0 | 1.37.0 |
+| Lists           | UpdateList          | 1.64.0 | 1.41.0 | 1.37.0 |
+| Lists           | AddListValue        | 1.64.0 | 1.41.0 | 1.37.0 |
+| Lists           | RemoveListValue     | 1.64.0 | 1.41.0 | 1.37.0 |
