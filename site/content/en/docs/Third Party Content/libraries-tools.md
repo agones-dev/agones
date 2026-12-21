@@ -27,6 +27,10 @@ Libraries or applications that implement messaging systems.
 - [Octops/Image Syncer](https://github.com/Octops/octops-image-syncer) - Watch Fleets and pre-pull images of game servers on every node running in the cluster
 - [Octops/Fleet Garbage Collector](https://github.com/Octops/octops-fleet-gc) - Delete Fleets based on its TTL
 
+## Networking
+
+- [Quilkin](https://github.com/EmbarkStudios/quilkin) - A non-transparent UDP proxy specifically designed for use with large scale multiplayer dedicated game server deployments, to ensure security, access control, telemetry data, metrics and more. See the [Quilkin Agones provider](https://embarkstudios.github.io/quilkin/main/book/providers/agones.html) documentation for how it integrates with Agones.
+
 ## Monitoring
 
 - [Flowtriq](https://flowtriq.com/integrations/agones) - DDoS detection agent that labels attacked GameServers via the Agones SDK sidecar REST API for automated fleet response
