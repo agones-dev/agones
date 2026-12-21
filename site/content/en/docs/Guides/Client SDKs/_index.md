@@ -380,7 +380,7 @@ If there isn't an SDK for the language and platform you are looking for, you hav
 {{% alert title="Note" color="info" %}}
 Counters and Lists are Stable starting in Agones 1.64.0. For SDKs with a stable Counter/List interface, the
 `Beta()` variants are deprecated and will be removed in a future release; use the functions below instead.
-The Python SDK currently exposes these functions only through `sdk.beta`.
+The Python and Node.js SDKs currently expose these functions only through `sdk.beta`.
 {{% /alert %}}
 
 The `Counters` and `Lists` features in the SDK offer a flexible configuration for tracking various entities like 

@@ -114,7 +114,7 @@ that returns
 the current value of the counter. Similarly, to retrieve the `players` list, we can use the
 [`SDK.GetListValues("players")`]({{< ref "/docs/Guides/Client SDKs/_index.md#getlistvalueskey" >}})
 function.
-(The Python SDK currently exposes these functions only through `sdk.beta`.)
+(The Python and Node.js SDKs currently expose these functions only through `sdk.beta`.)
 
 {{% /feature %}}
 
@@ -154,7 +154,7 @@ For example, to increment the above `room` counter by 1, each language SDK has s
 function that increments the counter by 1. Similarly, to add the value `player1` to the `players` list, we can use the
 [`SDK.AppendListValue("players", "player1")`]({{< ref "/docs/Guides/Client SDKs/_index.md#appendlistvaluekey-value" >}})
 function.
-(The Python SDK currently exposes these functions only through `sdk.beta`.)
+(The Python and Node.js SDKs currently expose these functions only through `sdk.beta`.)
 
 {{% /feature %}}
 
