@@ -44,13 +44,16 @@ func (ao allocationOrder) sortsBefore(first, second *agonesv1.GameServer) bool {
 			return first.Status.State == agonesv1.GameServerStateAllocated
 		}
 
-		firstNode, ok := ao.nodeCounts[first.Status.NodeName]
-		if !ok {
-			return false
+		firstNode, firstOK := ao.nodeCounts[first.Status.NodeName]
+		secondNode, secondOK := ao.nodeCounts[second.Status.NodeName]
+		// a GameServer on a node without counts is last
+		if firstOK != secondOK {
+			return firstOK
 		}
-		secondNode, ok := ao.nodeCounts[second.Status.NodeName]
-		if !ok {
-			return true
+
+		// neither node has counts to compare
+		if !firstOK && !secondOK {
+			return ao.sortsBeforeByPriorities(first, second)
 		}
 
 		// prefer nodes that have the most Allocated GameServers first
@@ -63,6 +66,11 @@ func (ao allocationOrder) sortsBefore(first, second *agonesv1.GameServer) bool {
 		}
 	}
 
+	return ao.sortsBeforeByPriorities(first, second)
+}
+
+// sortsBeforeByPriorities compares the priorities, then the name
+func (ao allocationOrder) sortsBeforeByPriorities(first, second *agonesv1.GameServer) bool {
 	if before := first.CompareCountAndListPriorities(ao.priorities, second); before != nil {
 		return *before
 	}

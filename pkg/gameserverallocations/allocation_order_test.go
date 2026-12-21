@@ -71,6 +71,16 @@ func TestAllocationOrderSortsBefore(t *testing.T) {
 			first:  newGameServer("gs2", "leastReady", ready),
 			second: newGameServer("gs1", "unknown", ready),
 		},
+		"packed: the priorities break a tie between GameServers on nodes without counts": {
+			order:  allocationOrder{nodeCounts: nodeCounts, scheduling: apis.Packed, priorities: mostPlayersFirst},
+			first:  withPlayers(newGameServer("gs2", "unknown", ready), 8),
+			second: withPlayers(newGameServer("gs1", "otherUnknown", ready), 3),
+		},
+		"packed: the name breaks the last tie between GameServers on nodes without counts": {
+			order:  allocationOrder{nodeCounts: nodeCounts, scheduling: apis.Packed, priorities: mostPlayersFirst},
+			first:  withPlayers(newGameServer("gs1", "unknown", ready), 3),
+			second: withPlayers(newGameServer("gs2", "otherUnknown", ready), 3),
+		},
 		"packed: the priorities break a tie between GameServers of the same node": {
 			order:  allocationOrder{nodeCounts: nodeCounts, scheduling: apis.Packed, priorities: mostPlayersFirst},
 			first:  withPlayers(newGameServer("gs2", "mostReady", ready), 8),
