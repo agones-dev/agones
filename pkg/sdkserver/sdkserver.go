@@ -267,7 +267,6 @@ func (s *SDKServer) Run(ctx context.Context) error {
 		if err := s.server.ListenAndServe(); err != nil {
 			if stderrors.Is(err, http.ErrServerClosed) {
 				// ErrServerClosed is the expected result of a graceful shutdown, not a failure.
-				// Log at Info, matching the gRPC-gateway server in cmd/sdk-server/main.go.
 				s.logger.WithError(err).Info("Health check: http server closed")
 			} else {
 				err = s.errs.Wrap(err, "Could not listen on :8080")
