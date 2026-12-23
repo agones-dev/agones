@@ -623,6 +623,33 @@ func TestPortRangeAllocatorDeAllocate(t *testing.T) {
 	}
 }
 
+func TestPortRangeAllocatorDeAllocateTCPUDP(t *testing.T) {
+	t.Parallel()
+
+	m := agtesting.NewMocks()
+	pa := newRangeAllocator(agonesv1.DefaultPortRange, 10, 10, m.KubeInformerFactory, m.AgonesInformerFactory)
+	pa.portAllocations = []portAllocation{pa.newPortAllocation(), pa.newPortAllocation()}
+
+	udp := dynamicGameServerFixture()
+	udp.ObjectMeta.UID = "udp"
+	udp, err := pa.Allocate(udp)
+	require.NoError(t, err)
+
+	tcpudp := dynamicGameServerFixture()
+	tcpudp.ObjectMeta.UID = "tcpudp"
+	tcpudp.Spec.Ports[0].Protocol = agonesv1.ProtocolTCPUDP
+	tcpudp, err = pa.Allocate(tcpudp)
+	require.NoError(t, err)
+	require.Len(t, tcpudp.Spec.Ports, 2)
+	assert.Equal(t, 2, countAllocatedPorts(pa, 10))
+
+	pa.DeAllocate(tcpudp)
+	assert.Equal(t, 1, countAllocatedPorts(pa, 10), "the other GameServer still holds port 10")
+
+	pa.DeAllocate(udp)
+	assert.Equal(t, 0, countAllocatedPorts(pa, 10))
+}
+
 func TestPortRangeAllocatorSyncPortAllocations(t *testing.T) {
 	t.Parallel()
 
@@ -866,6 +893,32 @@ func TestPortRangeAllocatorRegisterExistingGameServerPorts(t *testing.T) {
 	assert.Equal(t, portAllocation{10: true, 11: false, 12: true, 13: false}, allocations[0])
 	assert.Equal(t, portAllocation{10: false, 11: true, 12: false, 13: false}, allocations[1])
 	assert.Equal(t, portAllocation{10: false, 11: false, 12: false, 13: false}, allocations[2])
+}
+
+func TestPortRangeAllocatorRegisterExistingTCPUDPGameServerPorts(t *testing.T) {
+	t.Parallel()
+	m := agtesting.NewMocks()
+	pa := newRangeAllocator(agonesv1.DefaultPortRange, 10, 11, m.KubeInformerFactory, m.AgonesInformerFactory)
+
+	// a TCPUDP port, as Allocate leaves it in the spec
+	tcpudp := func(name string, port int32, node string) *agonesv1.GameServer {
+		return &agonesv1.GameServer{ObjectMeta: metav1.ObjectMeta{Name: name, UID: types.UID(name)},
+			Spec: agonesv1.GameServerSpec{
+				Ports: []agonesv1.GameServerPort{
+					{Name: "gameport-tcp", PortPolicy: agonesv1.Dynamic, Range: agonesv1.DefaultPortRange, HostPort: port, Protocol: corev1.ProtocolTCP},
+					{Name: "gameport-udp", PortPolicy: agonesv1.Dynamic, Range: agonesv1.DefaultPortRange, HostPort: port, Protocol: corev1.ProtocolUDP},
+				},
+			},
+			Status: agonesv1.GameServerStatus{NodeName: node}}
+	}
+	scheduled := tcpudp("scheduled", 10, n1.ObjectMeta.Name)
+	pending := tcpudp("pending", 11, "")
+
+	allocations, nonReadyNodesPorts := pa.registerExistingGameServerPorts([]*agonesv1.GameServer{scheduled, pending}, []*corev1.Node{&n1, &n2}, map[types.UID]bool{})
+
+	assert.Equal(t, []int32{11}, nonReadyNodesPorts, "a TCPUDP port without a node yet takes one slot")
+	assert.Equal(t, portAllocation{10: true, 11: false}, allocations[0])
+	assert.Equal(t, portAllocation{10: false, 11: false}, allocations[1])
 }
 
 func dynamicGameServerFixture() *agonesv1.GameServer {
