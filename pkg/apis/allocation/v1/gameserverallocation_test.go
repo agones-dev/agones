@@ -712,8 +712,30 @@ func TestGameServerSelectorMatches(t *testing.T) {
 
 			match := v.selector.Matches(v.gameServer)
 			assert.Equal(t, v.matches, match)
+
+			matcher := v.selector.Matcher()
+			assert.Equal(t, v.matches, matcher(v.gameServer))
 		})
 	}
+}
+
+func TestGameServerSelectorMatcherPanics(t *testing.T) {
+	t.Parallel()
+
+	invalid := &GameServerSelector{
+		LabelSelector: metav1.LabelSelector{
+			MatchExpressions: []metav1.LabelSelectorRequirement{
+				{Key: "tier", Operator: metav1.LabelSelectorOperator("InvalidOp"), Values: []string{"gold"}},
+			},
+		},
+	}
+
+	assert.Panics(t, func() {
+		invalid.Matcher()
+	})
+	assert.Panics(t, func() {
+		invalid.Matches(&agonesv1.GameServer{})
+	})
 }
 
 // Helper function for creating int64 pointers

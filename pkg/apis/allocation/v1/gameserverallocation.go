@@ -239,36 +239,40 @@ func (s *GameServerSelector) ApplyDefaults() {
 // Matches checks to see if a GameServer matches a given GameServerSelector's criteria.
 // Will panic if the `GameServerSelector` has not passed `Validate()`.
 func (s *GameServerSelector) Matches(gs *agonesv1.GameServer) bool {
-
-	// Assume at this point, this has already been run through Validate(), and it can be converted.
-	// We end up running LabelSelectorAsSelector twice for each allocation, but if we store the results of this
-	// function within the GameServerSelector, we can't fuzz the GameServerAllocation as reflect.DeepEqual
-	// will fail due to the unexported field.
 	selector, err := metav1.LabelSelectorAsSelector(&s.LabelSelector)
 	if err != nil {
 		panic("GameServerSelector.Validate() has not been called before calling GameServerSelector.Matches(...)")
 	}
+	return s.matches(gs, selector)
+}
 
-	// first check labels
-	if !selector.Matches(labels.Set(gs.ObjectMeta.Labels)) {
-		return false
+// Matcher compiles the LabelSelector once and returns a function that can be reused across GameServers.
+// The compiled selector is not stored on GameServerSelector, as an unexported field breaks round-trip fuzzing.
+// Will panic if the `GameServerSelector` has not passed `Validate()`.
+func (s *GameServerSelector) Matcher() func(*agonesv1.GameServer) bool {
+	selector, err := metav1.LabelSelectorAsSelector(&s.LabelSelector)
+	if err != nil {
+		panic("GameServerSelector.Validate() has not been called before calling GameServerSelector.Matcher()")
 	}
+	return func(gs *agonesv1.GameServer) bool {
+		return s.matches(gs, selector)
+	}
+}
 
-	// then if state is being checked, check state
+func (s *GameServerSelector) matches(gs *agonesv1.GameServer, selector labels.Selector) bool {
 	if s.GameServerState != nil && gs.Status.State != *s.GameServerState {
 		return false
 	}
 
-	// Only check for matches if there are CounterSelectors or ListSelectors
-	if len(s.Counters) != 0 {
-		if !s.matchCounters(gs) {
-			return false
-		}
+	if !selector.Matches(labels.Set(gs.ObjectMeta.Labels)) {
+		return false
 	}
-	if len(s.Lists) != 0 {
-		if !s.matchLists(gs) {
-			return false
-		}
+
+	if len(s.Counters) != 0 && !s.matchCounters(gs) {
+		return false
+	}
+	if len(s.Lists) != 0 && !s.matchLists(gs) {
+		return false
 	}
 
 	return true
