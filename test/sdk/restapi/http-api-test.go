@@ -17,7 +17,6 @@ package main
 import (
 	"log"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/google/go-cmp/cmp"
@@ -114,12 +113,8 @@ func main() {
 		log.Fatalf("Could not SetAnnotation: %v\n", err)
 	}
 
-	if strings.Contains(os.Getenv("FEATURE_GATES"), "CountsAndLists=true") {
-		testCounters(ctx, betaCli)
-		testLists(ctx, betaCli)
-	} else {
-		log.Print("Counts and Lists not enabled, skipping.")
-	}
+	testCounters(ctx, betaCli)
+	testLists(ctx, betaCli)
 
 	_, _, err = cli.SDKApi.Shutdown(ctx, swagger.SdkEmpty{})
 	if err != nil {

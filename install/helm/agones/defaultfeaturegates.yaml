@@ -22,10 +22,10 @@ AutopilotPassthroughPort: true
 PortPolicyNone: true
 PortRanges: true
 RollingUpdateFix: true
+CountsAndLists: true
 
 # Beta features
 
-CountsAndLists: true
 GKEAutopilotExtendedDurationPods: true
 ScheduledAutoscaler: true
 SidecarContainers: true

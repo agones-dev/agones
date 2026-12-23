@@ -280,10 +280,6 @@ func TestRestAllocatorWithDeprecatedRequired(t *testing.T) {
 }
 
 func TestAllocatorWithCountersAndLists(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.Skip("FeatureCountsAndLists is not enabled")
-		return
-	}
 	ctx := context.Background()
 
 	ip, port := helper.GetAllocatorEndpoint(ctx, t, framework)
@@ -359,10 +355,6 @@ func TestAllocatorWithCountersAndLists(t *testing.T) {
 }
 
 func TestRestAllocatorWithCountersAndLists(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.Skip("FeatureCountsAndLists is not enabled")
-		return
-	}
 	ctx := context.Background()
 
 	ip, port := helper.GetAllocatorEndpoint(ctx, t, framework)

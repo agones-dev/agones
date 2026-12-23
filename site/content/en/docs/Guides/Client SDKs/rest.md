@@ -234,7 +234,9 @@ curl -d '{"key": "foo", "value": "bar"}' -H "Content-Type: application/json" -X 
 
 ### Counters and Lists
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters and Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 #### Counters
 
