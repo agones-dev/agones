@@ -56,7 +56,9 @@ spec:
 
 ## Counter and List Autoscaling
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters and Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 A Counter based autoscaler can be used to autoscale `GameServers` based on a Count and Capacity set on each of the 
 GameServers in a Fleet to ensure there is always a buffer of available capacity available.
