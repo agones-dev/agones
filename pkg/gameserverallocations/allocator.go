@@ -300,7 +300,7 @@ func (c *Allocator) allocateFromLocalCluster(ctx context.Context, gsa *allocatio
 	}
 
 	switch {
-	case goErrors.Is(err, ErrNoGameServer), goErrors.Is(err, ErrGameServerUpdateConflict):
+	case goErrors.Is(err, ErrNoGameServer):
 		gsa.Status.State = allocationv1.GameServerAllocationUnAllocated
 	case goErrors.Is(err, ErrConflictInGameServerSelection):
 		gsa.Status.State = allocationv1.GameServerAllocationContention
