@@ -50,12 +50,32 @@ push_example() {
   hash=$(cd "${root_path}" && git rev-parse "${paths[@]/#/HEAD:}" | sha256sum | cut -c1-12)
   src="${REGISTRY}/${image}:src-${hash}"
 
-  if docker buildx imagetools inspect "${src}" > /dev/null 2>&1; then
-    echo "${src} exists, skipping build"
+  local with_arm64=0
+  local needs_build=1
+
+  if [[ "${dir}" == "simple-game-server" ]]; then
+    with_arm64=1
+    local info
+    info="$(docker buildx imagetools inspect "${src}" 2>/dev/null || true)"
+
+    if grep -q "linux/amd64" <<< "${info}" &&
+       grep -q "linux/arm64" <<< "${info}"; then
+      needs_build=0
+    fi
+  elif docker buildx imagetools inspect "${src}" > /dev/null 2>&1; then
+    needs_build=0
+  fi
+
+  if [[ "${needs_build}" -eq 0 ]]; then
+    echo "${src} exists with required architecture, skipping build"
   else
-    echo "${src} not found, building"
-    # Only build and push linux amd64 images for the moment. We don't have the infrastructure to test arm64 or windows in CI at the moment.
-    make -C "${root_path}/examples/${dir}" push REPOSITORY="${REGISTRY}" "${version_var}=src-${hash}" WITH_WINDOWS=0 WITH_ARM64=0
+    echo "${src} missing or incomplete, building"
+
+    make -C "${root_path}/examples/${dir}" push \
+      REPOSITORY="${REGISTRY}" \
+      "${version_var}=src-${hash}" \
+      WITH_WINDOWS=0 \
+      WITH_ARM64="${with_arm64}"
   fi
 
   docker buildx imagetools create --tag "${REGISTRY}/${image}:${TAG}" "${src}"
