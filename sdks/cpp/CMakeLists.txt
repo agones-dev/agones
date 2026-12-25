@@ -121,14 +121,19 @@ else()
   add_definitions(-include ${GLOBAL_HEADER})
 endif()
 
+set(LIBRARY_TARGETS ${PROJECT_NAME} ${PROJECT_NAME}_shared)
 add_library(${PROJECT_NAME} STATIC ${ALL_FILES})
-target_link_libraries(${PROJECT_NAME} PUBLIC protobuf::libprotobuf gRPC::grpc++_unsecure)
+add_library(${PROJECT_NAME}_shared SHARED ${ALL_FILES})
+set_target_properties(${PROJECT_NAME}_shared PROPERTIES OUTPUT_NAME ${PROJECT_NAME})
 
-target_include_directories(${PROJECT_NAME} PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include/${PROJECT_NAME}>
-    $<INSTALL_INTERFACE:${PROJECT_NAME}/include>
-)
+foreach(target IN LISTS LIBRARY_TARGETS)
+    target_link_libraries(${target} PUBLIC protobuf::libprotobuf gRPC::grpc++_unsecure)
+    target_include_directories(${target} PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include/${PROJECT_NAME}>
+        $<INSTALL_INTERFACE:${PROJECT_NAME}/include>
+    )
+endforeach()
 
 # Fix compiler warnings
 # https://github.com/protocolbuffers/protobuf/blob/master/cmake/README.md#notes-on-compiler-warnings
@@ -158,7 +163,7 @@ configure_package_config_file(
 )
 
 # Build artifacts
-install(TARGETS ${PROJECT_NAME} EXPORT ${PROJECT_NAME}
+install(TARGETS ${LIBRARY_TARGETS} EXPORT ${PROJECT_NAME}
     LIBRARY DESTINATION  ${PROJECT_NAME}/lib
     ARCHIVE DESTINATION  ${PROJECT_NAME}/lib
     RUNTIME DESTINATION  ${PROJECT_NAME}/bin
