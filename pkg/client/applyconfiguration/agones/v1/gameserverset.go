@@ -19,8 +19,11 @@
 package v1
 
 import (
+	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
+	internal "agones.dev/agones/pkg/client/applyconfiguration/internal"
 	apismetav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	types "k8s.io/apimachinery/pkg/types"
+	managedfields "k8s.io/apimachinery/pkg/util/managedfields"
 	metav1 "k8s.io/client-go/applyconfigurations/meta/v1"
 )
 
@@ -46,6 +49,53 @@ func GameServerSet(name, namespace string) *GameServerSetApplyConfiguration {
 	b.WithKind("GameServerSet")
 	b.WithAPIVersion("agones.dev/v1")
 	return b
+}
+
+// ExtractGameServerSetFrom extracts the applied configuration owned by fieldManager from
+// gameServerSet for the specified subresource. Pass an empty string for subresource to extract
+// the main resource. Common subresources include "status", "scale", etc.
+// gameServerSet must be a unmodified GameServerSet API object that was retrieved from the Kubernetes API.
+// ExtractGameServerSetFrom provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractGameServerSetFrom(gameServerSet *agonesv1.GameServerSet, fieldManager string, subresource string) (*GameServerSetApplyConfiguration, error) {
+	b := &GameServerSetApplyConfiguration{}
+	err := managedfields.ExtractInto(gameServerSet, internal.Parser().Type("dev.agones.agones.pkg.apis.agones.v1.GameServerSet"), fieldManager, b, subresource)
+	if err != nil {
+		return nil, err
+	}
+	b.WithName(gameServerSet.Name)
+	b.WithNamespace(gameServerSet.Namespace)
+
+	b.WithKind("GameServerSet")
+	b.WithAPIVersion("agones.dev/v1")
+	return b, nil
+}
+
+// ExtractGameServerSet extracts the applied configuration owned by fieldManager from
+// gameServerSet. If no managedFields are found in gameServerSet for fieldManager, a
+// GameServerSetApplyConfiguration is returned with only the Name, Namespace (if applicable),
+// APIVersion and Kind populated. It is possible that no managed fields were found for because other
+// field managers have taken ownership of all the fields previously owned by fieldManager, or because
+// the fieldManager never owned fields any fields.
+// gameServerSet must be a unmodified GameServerSet API object that was retrieved from the Kubernetes API.
+// ExtractGameServerSet provides a way to perform a extract/modify-in-place/apply workflow.
+// Note that an extracted apply configuration will contain fewer fields than what the fieldManager previously
+// applied if another fieldManager has updated or force applied any of the previously applied fields.
+func ExtractGameServerSet(gameServerSet *agonesv1.GameServerSet, fieldManager string) (*GameServerSetApplyConfiguration, error) {
+	return ExtractGameServerSetFrom(gameServerSet, fieldManager, "")
+}
+
+// ExtractGameServerSetScale extracts the applied configuration owned by fieldManager from
+// gameServerSet for the scale subresource.
+func ExtractGameServerSetScale(gameServerSet *agonesv1.GameServerSet, fieldManager string) (*GameServerSetApplyConfiguration, error) {
+	return ExtractGameServerSetFrom(gameServerSet, fieldManager, "scale")
+}
+
+// ExtractGameServerSetStatus extracts the applied configuration owned by fieldManager from
+// gameServerSet for the status subresource.
+func ExtractGameServerSetStatus(gameServerSet *agonesv1.GameServerSet, fieldManager string) (*GameServerSetApplyConfiguration, error) {
+	return ExtractGameServerSetFrom(gameServerSet, fieldManager, "status")
 }
 
 func (b GameServerSetApplyConfiguration) IsApplyConfiguration() {}
