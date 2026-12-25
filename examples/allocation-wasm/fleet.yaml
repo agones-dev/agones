@@ -30,6 +30,8 @@ spec:
   template:
     spec:
       # One port per session. The port name matches the session name in the `freeSessions` List.
+      # This example is for demonstration only: simple-game-server only listens on its first port, so only
+      # session-1 can be connected to. A real multi-session game server would run each session on its own port.
       ports:
         - name: session-1
           containerPort: 7654
