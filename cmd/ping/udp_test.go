@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -120,6 +121,44 @@ func TestUDPServerHealth(t *testing.T) {
 	})
 
 	assert.NoError(t, err)
+}
+
+// floodConn always has another packet to read, and blocks every write.
+type floodConn struct {
+	net.PacketConn
+	reads   atomic.Int32
+	release chan struct{}
+}
+
+func (f *floodConn) ReadFrom(_ []byte) (int, net.Addr, error) {
+	if f.reads.Add(1) > 100 {
+		<-f.release
+		return 0, nil, net.ErrClosed
+	}
+	return 0, &mockAddr{addr: "[::1]:52998"}, nil
+}
+
+func (f *floodConn) WriteTo(b []byte, _ net.Addr) (int, error) {
+	<-f.release
+	return len(b), nil
+}
+
+func TestUDPServerDoesNotReadAheadOfResponses(t *testing.T) {
+	t.Parallel()
+
+	u := newUDPServer(5)
+	conn := &floodConn{release: make(chan struct{})}
+	u.conn = conn
+	ctx, cancel := context.WithCancel(context.Background())
+	defer func() {
+		cancel()
+		close(conn.release)
+	}()
+
+	u.readWriteLoop(ctx)
+
+	assert.Never(t, func() bool { return conn.reads.Load() > 1 }, time.Second, 10*time.Millisecond)
+	assert.Equal(t, int32(1), conn.reads.Load())
 }
 
 func defaultFixture(cl clock.WithTickerAndDelayedExecution) (*udpServer, error) {

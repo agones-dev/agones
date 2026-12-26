@@ -120,7 +120,9 @@ func (u *udpServer) readWriteLoop(ctx context.Context) {
 					u.logger.WithError(err).Error("Error reading udp packet")
 					continue
 				}
-				go u.rateLimitedEchoResponse(b, sender)
+				// Not in a goroutine: a flood of packets would start goroutines faster
+				// than they finish. Excess packets are dropped by the socket buffer instead.
+				u.rateLimitedEchoResponse(b, sender)
 			}
 		}
 	}()
