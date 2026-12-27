@@ -146,7 +146,8 @@ func (f *floodConn) WriteTo(b []byte, _ net.Addr) (int, error) {
 func TestUDPServerDoesNotReadAheadOfResponses(t *testing.T) {
 	t.Parallel()
 
-	u := newUDPServer(5)
+	// A high limit, so that every worker ends up blocked in a write.
+	u := newUDPServer(1000)
 	conn := &floodConn{release: make(chan struct{})}
 	u.conn = conn
 	ctx, cancel := context.WithCancel(context.Background())
@@ -157,8 +158,8 @@ func TestUDPServerDoesNotReadAheadOfResponses(t *testing.T) {
 
 	u.readWriteLoop(ctx)
 
-	assert.Never(t, func() bool { return conn.reads.Load() > 1 }, time.Second, 10*time.Millisecond)
-	assert.Equal(t, int32(1), conn.reads.Load())
+	assert.Never(t, func() bool { return conn.reads.Load() > udpWorkers }, time.Second, 10*time.Millisecond)
+	assert.Equal(t, int32(udpWorkers), conn.reads.Load())
 }
 
 func defaultFixture(cl clock.WithTickerAndDelayedExecution) (*udpServer, error) {
