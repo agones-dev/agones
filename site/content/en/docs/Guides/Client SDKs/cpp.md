@@ -37,7 +37,7 @@ Check the [Client SDK Documentation]({{< relref "_index.md" >}}) for more detail
 | Lists         | GetListLength      | ❌           |
 | Lists         | GetListValues      | ❌           |
 {{% /feature %}}
-{{% feature expiryVersion="1.64.0" %}}
+{{% feature publishVersion="1.64.0" %}}
 | Area          | Action             | Implemented |
 |---------------|--------------------|-------------|
 | Lifecycle     | Ready              | ✔️          |
