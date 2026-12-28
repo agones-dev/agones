@@ -233,6 +233,10 @@ capacity is the number of sessions in use:
   means at least one is still free.
 - `order: Descending` prefers the `GameServers` with the most sessions in use.
 
+With `Packed` scheduling, Agones first prefers `GameServers` on the nodes with the most `Allocated` and `Ready`
+`GameServers`, and the `priorities` only break the tie between them. The output in this guide is from a cluster with a
+single node. On a cluster with more nodes, a session may be allocated on a different `GameServer` than shown.
+
 ## Step 3: Allocate More Sessions
 
 Run the same allocation command three more times:
