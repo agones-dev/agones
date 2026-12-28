@@ -151,7 +151,7 @@ func TestCppSimpleGameServerReady(t *testing.T) {
 					Containers: []corev1.Container{
 						{
 							Name:  "cpp-simple",
-							Image: framework.ExampleImage("cpp-simple-server", "0.27"),
+							Image: framework.ExampleImage("cpp-simple-server", "0.29"),
 						},
 					},
 				},
@@ -235,7 +235,7 @@ func TestXonoticGameServerReady(t *testing.T) {
 					Containers: []corev1.Container{
 						{
 							Name:  "xonotic",
-							Image: framework.ExampleImage("xonotic-example", "2.9"),
+							Image: framework.ExampleImage("xonotic-example", "2.10"),
 							Resources: corev1.ResourceRequirements{
 								Requests: corev1.ResourceList{
 									corev1.ResourceMemory: resource.MustParse("700Mi"),

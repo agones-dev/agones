@@ -42,7 +42,7 @@ func Watch(logger *logrus.Entry, path string, batchFor time.Duration, processEve
 		return nil, err
 	}
 
-	go batchWatch(batchFor, watcher.Events, watcher.Errors, cancelChan, processEvent, func(error) {
+	go batchWatch(batchFor, watcher.Events, watcher.Errors, cancelChan, processEvent, func(err error) {
 		logger.WithError(err).Errorf("error watching path")
 	})
 	return cancel, nil

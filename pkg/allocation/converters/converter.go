@@ -110,7 +110,7 @@ func ConvertGSAToAllocationRequest(in *allocationv1.GameServerAllocation) *pb.Al
 		// MetaPatch is deprecated, but we do a double write here to both metapatch and metadata
 		// to ensure that multi-cluster allocation still works when one cluster has the field
 		// and another one does not have the field yet.
-		MetaPatch: &pb.MetaPatch{
+		MetaPatch: &pb.MetaPatch{ //nolint:staticcheck // intentionally retained for backward-compatible allocation requests
 			Labels:      in.Spec.MetaPatch.Labels,
 			Annotations: in.Spec.MetaPatch.Annotations,
 		},
