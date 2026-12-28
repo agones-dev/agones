@@ -18,14 +18,17 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"sync/atomic"
+	"time"
 
 	"agones.dev/agones/pkg/util/errors"
 	"github.com/sirupsen/logrus"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apiserver/pkg/authentication/authenticator"
 	requestx509 "k8s.io/apiserver/pkg/authentication/request/x509"
 	"k8s.io/client-go/informers"
@@ -73,7 +76,6 @@ type RequestHeaderAuthenticator struct {
 	logger *logrus.Entry
 	errs   *errors.Errors
 	state  atomic.Value // *requestHeaderAuthState
-	auth   authenticator.Request
 }
 
 // NewRequestHeaderAuthenticator returns a RequestHeaderAuthenticator with no
@@ -83,25 +85,6 @@ func NewRequestHeaderAuthenticator(logger *logrus.Entry) *RequestHeaderAuthentic
 	a := &RequestHeaderAuthenticator{logger: logger}
 	a.errs = errors.FromStruct(a)
 	a.state.Store(&requestHeaderAuthState{})
-	verifyOptionsFn := func() (x509.VerifyOptions, bool) {
-		state := a.currentState()
-		if state == nil || state.pool == nil {
-			// No CA loaded yet: express no opinion, so the request is not authenticated.
-			return x509.VerifyOptions{}, false
-		}
-		opts := requestx509.DefaultVerifyOptions()
-		opts.Roots = state.pool
-		return opts, true
-	}
-	allowedNamesFn := func() []string {
-		return a.currentState().allowedNames
-	}
-	// The outer verifier checks the client certificate against the current
-	// CA and the allowed common names, then the inner authenticator converts
-	// the verified chain into user info. Both read the current CA through
-	// verifyOptionsFn, so rotation applies to both checks at once.
-	inner := requestx509.NewDynamic(verifyOptionsFn, requestx509.CommonNameUserConversion)
-	a.auth = requestx509.NewDynamicCAVerifier(verifyOptionsFn, inner, requestx509.StringSliceProviderFunc(allowedNamesFn))
 	return a
 }
 
@@ -112,9 +95,25 @@ func (a *RequestHeaderAuthenticator) currentState() *requestHeaderAuthState {
 
 // AuthenticateRequest implements authenticator.Request, verifying the client
 // certificate presented on the request against the current requestheader CA
-// and allowed common names.
+// and allowed common names. The state is captured once, so a rotation landing
+// mid-request can never mix the CA from one configuration with the allowed
+// names from another, and the certificate chain is verified exactly once:
+// the allowed-name check runs in the user conversion of that verification.
 func (a *RequestHeaderAuthenticator) AuthenticateRequest(req *http.Request) (*authenticator.Response, bool, error) {
-	return a.auth.AuthenticateRequest(req)
+	state := a.currentState()
+	if state == nil || state.pool == nil {
+		// No CA loaded yet: express no opinion, so the request is not authenticated.
+		return nil, false, nil
+	}
+	opts := requestx509.DefaultVerifyOptions()
+	opts.Roots = state.pool
+	conversion := requestx509.UserConversionFunc(func(chain []*x509.Certificate) (*authenticator.Response, bool, error) {
+		if len(state.allowedNames) > 0 && !slices.Contains(state.allowedNames, chain[0].Subject.CommonName) {
+			return nil, false, fmt.Errorf("x509: subject with cn=%s is not in the allowed list", chain[0].Subject.CommonName)
+		}
+		return requestx509.CommonNameUserConversion.User(chain)
+	})
+	return requestx509.New(opts, conversion).AuthenticateRequest(req)
 }
 
 // UpdateFromConfigMap rebuilds the authenticator from the given ConfigMap.
@@ -158,12 +157,18 @@ func (a *RequestHeaderAuthenticator) Load(ctx context.Context, kubeClient kubern
 
 // Watch keeps the authenticator updated from the extension-apiserver-authentication
 // ConfigMap, so certificate rotation is applied without restarting the server.
-// It registers on the extensions server's shared InformerFactory, so there is
-// still only one factory (and one watch) for the process: the ConfigMap is
-// filtered out by name and namespace in the event handler, since the shared
-// informer watches ConfigMaps cluster-wide. It returns immediately; the watch
-// stops when ctx is done.
-func (a *RequestHeaderAuthenticator) Watch(ctx context.Context, factory informers.SharedInformerFactory) {
+// The informer is dedicated to that one ConfigMap, scoped to kube-system and
+// filtered by name, because the extensions service account only holds the
+// extension-apiserver-authentication-reader RoleBinding in kube-system: a
+// cluster-wide ConfigMap list/watch (such as the shared informer factory's)
+// would be Forbidden, and rotation would never be applied. It returns
+// immediately; the watch stops when ctx is done.
+func (a *RequestHeaderAuthenticator) Watch(ctx context.Context, kubeClient kubernetes.Interface, resyncPeriod time.Duration) {
+	factory := informers.NewSharedInformerFactoryWithOptions(kubeClient, resyncPeriod,
+		informers.WithNamespace(requestHeaderAuthNamespace),
+		informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
+			opts.FieldSelector = fields.OneTermEqualSelector("metadata.name", requestHeaderAuthConfigMap).String()
+		}))
 	informer := factory.Core().V1().ConfigMaps().Informer()
 	_, err := informer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj any) { a.handleConfigMapEvent(obj) },
@@ -206,8 +211,8 @@ func (a *RequestHeaderAuthenticator) handleConfigMapEvent(obj any) {
 	if !ok {
 		return
 	}
-	// The shared informer watches ConfigMaps cluster-wide, so ignore
-	// everything that is not the requestheader ConfigMap.
+	// The informer is already scoped to this ConfigMap, but check anyway so
+	// no other ConfigMap can ever change authentication.
 	if cm.Namespace != requestHeaderAuthNamespace || cm.Name != requestHeaderAuthConfigMap {
 		return
 	}

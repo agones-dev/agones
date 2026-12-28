@@ -170,7 +170,7 @@ func main() {
 		if err := requestHeaderAuth.Load(ctx, kubeClient); err != nil {
 			logger.WithError(err).Fatal("Could not load extension-apiserver-authentication ConfigMap for requestheader authentication")
 		}
-		requestHeaderAuth.Watch(ctx, kubeInformerFactory)
+		requestHeaderAuth.Watch(ctx, kubeClient, defaultResync)
 		api.SetRequestHeaderAuthenticator(requestHeaderAuth)
 		httpsServer.RequestClientCert()
 		logger.Info("Requestheader authentication enabled for the extensions apiserver")

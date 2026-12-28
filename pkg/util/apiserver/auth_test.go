@@ -35,8 +35,8 @@ import (
 	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes/fake"
+	ktesting "k8s.io/client-go/testing"
 	"k8s.io/client-go/tools/cache"
 )
 
@@ -289,8 +289,7 @@ func TestRequestHeaderAuthenticatorLoadAndWatch(t *testing.T) {
 	cert2, _ := generateTestClientCert(t, ca2, ca2Key, "system:auth-proxy", time.Now().Add(time.Hour))
 	watchCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	factory := informers.NewSharedInformerFactory(kubeClient, 0)
-	auth.Watch(watchCtx, factory)
+	auth.Watch(watchCtx, kubeClient, 0)
 	updated := requestHeaderConfigMap(ca2PEM, []string{"system:auth-proxy"})
 	updated.ResourceVersion = "2"
 	_, err = kubeClient.CoreV1().ConfigMaps(requestHeaderAuthNamespace).Update(ctx, updated, metav1.UpdateOptions{})
@@ -299,10 +298,25 @@ func TestRequestHeaderAuthenticatorLoadAndWatch(t *testing.T) {
 		_, ok, err := auth.AuthenticateRequest(requestWithClientCert(cert2))
 		return err == nil && ok
 	}, 5*time.Second, 100*time.Millisecond, "rotated CA from the watch was not applied")
+
+	// The watch must be scoped to the one ConfigMap in kube-system, matching
+	// the extension-apiserver-authentication-reader RoleBinding: a
+	// cluster-wide ConfigMap list/watch would be Forbidden in a real cluster.
+	var scopedList bool
+	for _, action := range kubeClient.Actions() {
+		list, ok := action.(ktesting.ListAction)
+		if !ok || list.GetResource().Resource != "configmaps" {
+			continue
+		}
+		assert.Equal(t, requestHeaderAuthNamespace, list.GetNamespace())
+		assert.Equal(t, "metadata.name="+requestHeaderAuthConfigMap, list.GetListRestrictions().Fields.String())
+		scopedList = true
+	}
+	assert.True(t, scopedList, "expected a scoped ConfigMap list from the watch")
 }
 
 // TestRequestHeaderAuthenticatorIgnoresOtherConfigMaps checks that the
-// shared cluster-wide ConfigMap informer only applies the
+// ConfigMap event handler only applies the
 // extension-apiserver-authentication ConfigMap in kube-system: any other
 // ConfigMap, even one carrying a valid CA, must not change authentication.
 func TestRequestHeaderAuthenticatorIgnoresOtherConfigMaps(t *testing.T) {
