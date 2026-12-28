@@ -264,6 +264,54 @@ func TestRequestHeaderAuthenticatorRotation(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// TestRequestHeaderAuthenticatorCNLessCert checks that a valid proxy
+// certificate without a Common Name authenticates when
+// requestheader-allowed-names is empty, matching Kubernetes' proxy
+// verifier, but not when an allowed-names list is configured.
+func TestRequestHeaderAuthenticatorCNLessCert(t *testing.T) {
+	t.Parallel()
+	ca, caKey, caPEM := generateTestCA(t, "test-ca")
+	cnLessCert, _ := generateTestClientCert(t, ca, caKey, "", time.Now().Add(time.Hour))
+
+	auth := NewRequestHeaderAuthenticator(testLogger())
+	require.NoError(t, auth.UpdateFromConfigMap(requestHeaderConfigMap(caPEM, []string{})))
+	_, ok, err := auth.AuthenticateRequest(requestWithClientCert(cnLessCert))
+	require.NoError(t, err)
+	assert.True(t, ok, "CN-less proxy certificate must authenticate with an empty allowed-names list")
+
+	require.NoError(t, auth.UpdateFromConfigMap(requestHeaderConfigMap(caPEM, []string{"system:auth-proxy"})))
+	_, ok, err = auth.AuthenticateRequest(requestWithClientCert(cnLessCert))
+	require.Error(t, err)
+	assert.False(t, ok, "CN-less proxy certificate is not in the allowed list")
+}
+
+// TestRequestHeaderAuthenticatorCorruptBundleKeepsPreviousCA checks that a
+// rotation bundle holding a corrupt certificate alongside a valid new CA is
+// rejected as a whole, keeping the previous CA, instead of silently
+// dropping the corrupt entry and replacing the working pool.
+func TestRequestHeaderAuthenticatorCorruptBundleKeepsPreviousCA(t *testing.T) {
+	t.Parallel()
+	ca1, ca1Key, ca1PEM := generateTestCA(t, "ca-one")
+	cert1, _ := generateTestClientCert(t, ca1, ca1Key, "system:auth-proxy", time.Now().Add(time.Hour))
+	ca2, ca2Key, ca2PEM := generateTestCA(t, "ca-two")
+	cert2, _ := generateTestClientCert(t, ca2, ca2Key, "system:auth-proxy", time.Now().Add(time.Hour))
+
+	auth := NewRequestHeaderAuthenticator(testLogger())
+	require.NoError(t, auth.UpdateFromConfigMap(requestHeaderConfigMap(ca1PEM, []string{"system:auth-proxy"})))
+
+	corrupt := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("not a certificate")})
+	bundle := append(append([]byte{}, corrupt...), ca2PEM...)
+	err := auth.UpdateFromConfigMap(requestHeaderConfigMap(bundle, []string{"system:auth-proxy"}))
+	require.Error(t, err)
+
+	_, ok, err := auth.AuthenticateRequest(requestWithClientCert(cert1))
+	require.NoError(t, err)
+	assert.True(t, ok, "previous CA must be kept after a corrupt bundle update")
+	_, ok, err = auth.AuthenticateRequest(requestWithClientCert(cert2))
+	require.Error(t, err)
+	assert.False(t, ok, "new CA from a corrupt bundle must not be applied")
+}
+
 func TestRequestHeaderAuthenticatorLoadAndWatch(t *testing.T) {
 	t.Parallel()
 	ca, caKey, caPEM := generateTestCA(t, "test-ca")

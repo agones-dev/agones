@@ -31,9 +31,11 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/apiserver/pkg/authentication/authenticator"
 	requestx509 "k8s.io/apiserver/pkg/authentication/request/x509"
+	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
+	"k8s.io/client-go/util/cert"
 )
 
 const (
@@ -111,7 +113,16 @@ func (a *RequestHeaderAuthenticator) AuthenticateRequest(req *http.Request) (*au
 		if len(state.allowedNames) > 0 && !slices.Contains(state.allowedNames, chain[0].Subject.CommonName) {
 			return nil, false, fmt.Errorf("x509: subject with cn=%s is not in the allowed list", chain[0].Subject.CommonName)
 		}
-		return requestx509.CommonNameUserConversion.User(chain)
+		// This certificate identifies the aggregation proxy, not the end
+		// user, so do not use CommonNameUserConversion: it rejects a
+		// CN-less certificate, which Kubernetes accepts when
+		// requestheader-allowed-names is empty.
+		return &authenticator.Response{
+			User: &user.DefaultInfo{
+				Name:   chain[0].Subject.CommonName,
+				Groups: chain[0].Subject.Organization,
+			},
+		}, true, nil
 	})
 	return requestx509.New(opts, conversion).AuthenticateRequest(req)
 }
@@ -125,9 +136,12 @@ func (a *RequestHeaderAuthenticator) UpdateFromConfigMap(cm *corev1.ConfigMap) e
 	if !ok || caPEM == "" {
 		return a.errs.Errorf("ConfigMap %s/%s has no %q entry", requestHeaderAuthNamespace, requestHeaderAuthConfigMap, requestHeaderClientCAKey)
 	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM([]byte(caPEM)) {
-		return a.errs.Errorf("no certificates parsed from %q in ConfigMap %s/%s", requestHeaderClientCAKey, requestHeaderAuthNamespace, requestHeaderAuthConfigMap)
+	// NewPoolFromBytes parses strictly: a bundle holding a corrupt
+	// certificate alongside a valid one is an error, so a bad rotation
+	// update keeps the previous pool instead of silently dropping a CA.
+	pool, err := cert.NewPoolFromBytes([]byte(caPEM))
+	if err != nil {
+		return a.errs.Wrapf(err, "could not parse %q in ConfigMap %s/%s", requestHeaderClientCAKey, requestHeaderAuthNamespace, requestHeaderAuthConfigMap)
 	}
 	var allowedNames []string
 	if raw, ok := cm.Data[requestHeaderAllowedNamesKey]; ok && raw != "" {
