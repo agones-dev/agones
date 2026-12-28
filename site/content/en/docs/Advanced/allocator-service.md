@@ -172,6 +172,8 @@ kubectl get secret allocator-tls-ca -n agones-system -ojsonpath="{.data.tls-ca\.
 
 ### Using gRPC
 
+For client generation, see the [versioned allocator protobuf archive]({{< ref "/docs/Guides/Client SDKs/_index.md#grpc-client-generation" >}}).
+
 To start, take a look at the allocation gRPC client example in {{< ghlink href="examples/allocator-client/main.go" >}}golang{{< /ghlink >}}. In the following, the {{< ghlink href="examples/allocator-client/main.go" >}}golang gRPC client example{{< /ghlink >}} is used to allocate a Game Server in the `default` namespace.
 
 ```bash
