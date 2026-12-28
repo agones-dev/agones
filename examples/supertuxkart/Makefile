@@ -24,7 +24,7 @@
 #
 
 REPOSITORY ?=
-PROD_REPO ?= us-docker.pkg.dev/agones-images/examples
+PROD_REPO ?= ghcr.io/agones-dev/agones/examples
 MINIKUBE ?= minikube
 MINIKUBE_PROFILE ?= agones
 
@@ -64,14 +64,6 @@ minikube-push:
 test:
 	go test -v ./...
 
-# check if hosted on Google Artifact Registry
-gar-check:
-	gcloud container images describe $(PROD_REPO)/$(image_tag)
-
 #output the tag for this image
 echo-image-tag:
 	@echo $(PROD_REPO)/$(image_tag)
-
-# build and push the supertuxkart image with specified tag
-cloud-build:
-	gcloud builds submit --config=cloudbuild.yaml
