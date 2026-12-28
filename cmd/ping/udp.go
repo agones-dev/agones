@@ -118,13 +118,13 @@ func (u *udpServer) readWriteLoop(ctx context.Context) {
 // readWrite handles one packet at a time until the context is cancelled
 func (u *udpServer) readWrite(ctx context.Context) {
 	defer u.unhealthy()
+	b := make([]byte, 1024) // reused: each packet is answered before the next read
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		default:
-			b := make([]byte, 1024)
-			_, sender, err := u.conn.ReadFrom(b)
+			n, sender, err := u.conn.ReadFrom(b)
 			if err != nil {
 				if ctx.Err() != nil && stderrors.Is(err, os.ErrClosed) {
 					return
@@ -132,7 +132,7 @@ func (u *udpServer) readWrite(ctx context.Context) {
 				u.logger.WithError(err).Error("Error reading udp packet")
 				continue
 			}
-			u.rateLimitedEchoResponse(b, sender)
+			u.rateLimitedEchoResponse(b[:n], sender)
 		}
 	}
 }
