@@ -321,10 +321,14 @@ func (pa *portRangeAllocator) DeAllocate(gs *agonesv1.GameServer) {
 
 	pa.mutex.Lock()
 	defer pa.mutex.Unlock()
+	// a TCPUDP port is split into a TCP and a UDP port with the same HostPort,
+	// but takes a single slot, so each HostPort is released only once.
+	released := map[int32]bool{}
 	for _, p := range gs.Spec.Ports {
-		if p.HostPort < pa.minPort || p.HostPort > pa.maxPort {
+		if p.HostPort < pa.minPort || p.HostPort > pa.maxPort || released[p.HostPort] {
 			continue
 		}
+		released[p.HostPort] = true
 		pa.portAllocations = setPortAllocation(p.HostPort, pa.portAllocations, false)
 	}
 
@@ -395,14 +399,17 @@ func (pa *portRangeAllocator) registerExistingGameServerPorts(gameservers []*ago
 	var nonReadyNodesPorts []int32
 
 	for _, gs := range gameservers {
+		// as in DeAllocate, the TCP and UDP ports of a TCPUDP port share one slot.
+		registered := map[int32]bool{}
 		for _, p := range gs.Spec.Ports {
 			if p.PortPolicy != agonesv1.Dynamic && p.PortPolicy != agonesv1.Passthrough {
 				continue
 			}
 			// if the port exists in our range, it should be marked as taken.
-			if p.HostPort < pa.minPort || p.HostPort > pa.maxPort {
+			if p.HostPort < pa.minPort || p.HostPort > pa.maxPort || registered[p.HostPort] {
 				continue
 			}
+			registered[p.HostPort] = true
 			gsRegistry[gs.ObjectMeta.UID] = true
 
 			// if the node doesn't exist, it's likely unscheduled

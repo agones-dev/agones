@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Agones;
 using UnityEngine.Networking;
@@ -21,19 +22,43 @@ namespace Tests.TestingEnvironment
 {
     public class SpyRequestSender: IRequestSender
     {
+        public struct Request
+        {
+            public string Api;
+            public string Json;
+            public string Method;
+        }
+
         public string LastApi { get; private set; }
         public string LastJson { get; private set; }
         public string LastMethod { get; private set; }
+
+        /// <summary>
+        /// Every request sent, in order.
+        /// </summary>
+        public List<Request> Requests { get; } = new List<Request>();
+
+        /// <summary>
+        /// Whether the next responses are successful.
+        /// </summary>
+        public bool ResponseOk { get; set; } = true;
+
+        /// <summary>
+        /// The JSON body of the next responses.
+        /// </summary>
+        public string ResponseJson { get; set; } = "{}";
+
         public Task<AgonesSdk.AsyncResult> SendRequestAsync(string api, string json,
             string method = UnityWebRequest.kHttpVerbPOST)
         {
             LastApi = api;
             LastJson = json;
             LastMethod = method;
+            Requests.Add(new Request { Api = api, Json = json, Method = method });
             return Task.FromResult(new AgonesSdk.AsyncResult
             {
-                ok = true,
-                json = "{}"
+                ok = ResponseOk,
+                json = ResponseOk ? ResponseJson : null
             });
         }
     }

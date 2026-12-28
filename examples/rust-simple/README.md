@@ -37,7 +37,7 @@ $ make run-image
 
 You will see the following output:
 ```
-docker run --network=host us-docker.pkg.dev/agones-images/examples/rust-simple-server:0.13
+docker run --network=host ghcr.io/agones-dev/agones/examples/rust-simple-server:0.14
 Rust Game Server has started!
 Creating SDK instance
 Setting a label
