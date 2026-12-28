@@ -24,7 +24,7 @@
 #
 
 REPOSITORY ?=
-PROD_REPO ?= us-docker.pkg.dev/agones-images/examples
+PROD_REPO ?= ghcr.io/agones-dev/agones/examples
 
 # Directory that this Makefile is in.
 mkfile_path := $(abspath $(lastword $(MAKEFILE_LIST)))
@@ -48,10 +48,6 @@ endif
 build:
 	cd $(root_path) && docker build -f $(project_path)/Dockerfile --tag=$(server_tag) .
 
-# check if hosted on Google Artifact Registry
-gar-check:
-	gcloud container images describe $(PROD_REPO)/$(server_tag)
-
 #output the tag for this image
 echo-image-tag:
 	@echo $(PROD_REPO)/$(server_tag)
@@ -59,7 +55,3 @@ echo-image-tag:
 # Push the docker image
 push: build
 	docker push $(server_tag)
-
-# build and push the cpp-simple image with specified tag
-cloud-build:
-	cd $(root_path) && gcloud builds submit --config=./examples/cpp-simple/cloudbuild.yaml

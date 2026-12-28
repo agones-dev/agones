@@ -32,7 +32,7 @@ spec:
     spec:
       containers:
         - name: nodejs-simple
-          image: us-docker.pkg.dev/agones-images/examples/nodejs-simple-server:0.12
+          image: ghcr.io/agones-dev/agones/examples/nodejs-simple-server:0.12
           resources:
             requests:
               memory: 100Mi

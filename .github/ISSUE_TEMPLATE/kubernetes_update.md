@@ -68,8 +68,6 @@ List of items to do for upgrading to {version_1} {version_2} {version_3}
   - [ ] Update the C++ `cpp-simple` image.
     - [ ] Update the `cpp-simple` example images tag. At `build` directory, run:
       - [ ] `make bump-image IMAGENAME=cpp-simple-server VERSION=<current-image-version>`
-    - [ ] Run the following to generate and push the new `cpp-simple` example images:
-      - [ ] In `examples/cpp-simple`, run: `make cloud-build`
 - [ ] Confirm the update works as expected by running e2e and upgrade tests
   - [ ] Add the new supported Kubernetes versions to the e2e clusters creation
     - [ ] In `build/terraform/e2e/module.tf`, add the new supported version to the map

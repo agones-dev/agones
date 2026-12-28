@@ -151,7 +151,7 @@ func TestCppSimpleGameServerReady(t *testing.T) {
 					Containers: []corev1.Container{
 						{
 							Name:  "cpp-simple",
-							Image: framework.ExampleImage("cpp-simple-server", "0.27"),
+							Image: framework.ExampleImage("cpp-simple-server", "0.29"),
 						},
 					},
 				},
