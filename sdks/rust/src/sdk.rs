@@ -210,12 +210,14 @@ impl Sdk {
 
     /// Reserve marks the Game Server as Reserved for a given duration, at which point
     /// it will return the GameServer to a Ready state.
-    /// Do note, the smallest unit available in the time.Duration argument is one second.
+    /// A duration of zero reserves the Game Server forever.
+    /// Do note, the smallest unit available in the duration argument is one second: fractions of a
+    /// second are dropped, except that a non-zero duration below one second is sent as one second.
     pub async fn reserve(&mut self, duration: Duration) -> Result<()> {
         Ok(self
             .client
             .reserve(api::Duration {
-                seconds: std::cmp::max(duration.as_secs() as i64, 1),
+                seconds: reserve_seconds(duration),
             })
             .await
             .map(|_| ())?)
@@ -423,6 +425,14 @@ impl Sdk {
     }
 }
 
+fn reserve_seconds(duration: Duration) -> i64 {
+    if duration.is_zero() {
+        return 0;
+    }
+    // The SDK server treats 0 as forever, so don't let a sub-second duration truncate to it.
+    std::cmp::max(duration.as_secs() as i64, 1)
+}
+
 fn negative_amount(amount: i64) -> crate::errors::Error {
     tonic::Status::invalid_argument(format!("amount must be a positive int64, found {}", amount))
         .into()
@@ -510,6 +520,20 @@ mod tests {
                 assert!(status.message().contains("found -1"), "{}", status.message());
             }
             other => panic!("expected InvalidArgument, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn reserve_seconds_only_sends_zero_for_a_zero_duration() {
+        for (duration, expected) in [
+            (Duration::ZERO, 0),
+            (Duration::from_nanos(1), 1),
+            (Duration::from_millis(999), 1),
+            (Duration::from_secs(1), 1),
+            (Duration::from_millis(2500), 2),
+            (Duration::from_secs(12), 12),
+        ] {
+            assert_eq!(reserve_seconds(duration), expected, "{:?}", duration);
         }
     }
 
