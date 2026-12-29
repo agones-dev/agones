@@ -13,6 +13,7 @@
 // limitations under the License.
 
 import Alpha from "./alpha";
+import Beta from "./beta";
 
 type Seconds = number;
 
@@ -46,10 +47,16 @@ type GameServer = {
 			| "Allocated"
 			| "Unhealthy";
 		address: string;
+		addressesList: {
+			type: string;
+			address: string;
+		}[];
 		portsList: {
 			name: string;
 			port: number;
 		}[];
+		countersMap: [string, { count: number; capacity: number }][];
+		listsMap: [string, { capacity: number; valuesList: string[] }][];
 	};
 };
 
@@ -57,6 +64,8 @@ export declare class AgonesSDK {
 	constructor();
 
 	alpha: Alpha;
+
+	beta: Beta;
 
 	get port(): string;
 
@@ -70,13 +79,13 @@ export declare class AgonesSDK {
 
 	shutdown(): Promise<Record<string, unknown>>;
 
-	health(errorCallback: (error: unknown) => void): void;
+	health(errorCallback?: (error: unknown) => void): void;
 
 	getGameServer(): Promise<GameServer>;
 
 	watchGameServer(
 		callback: (gameServer: GameServer) => void,
-		errorCallback: (error: unknown) => void,
+		errorCallback?: (error: unknown) => void,
 	): void;
 
 	setLabel(key: string, value: string): Promise<Record<string, unknown>>;
