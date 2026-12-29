@@ -246,6 +246,7 @@ describe("Beta", () => {
 			const request = beta.client.updateList.calls.argsFor(0)[0];
 			expect(request.getList().getName()).toEqual("key");
 			expect(request.getList().getCapacity()).toEqual(5);
+			expect(request.getUpdateMask().getPathsList()).toEqual(["capacity"]);
 		});
 
 		it("calls the server and handles failure", async () => {

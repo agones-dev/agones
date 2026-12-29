@@ -151,7 +151,8 @@ class Beta {
 		const list = new messages.List();
 		list.setName(key);
 		list.setCapacity(amount);
-		const updateMask = new fieldMask.FieldMask({ Name: "capacity" });
+		const updateMask = new fieldMask.FieldMask();
+		updateMask.setPathsList(["capacity"]);
 		const request = new messages.UpdateListRequest();
 		request.setList(list);
 		request.setUpdateMask(updateMask);
