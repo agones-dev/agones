@@ -38,6 +38,10 @@ DEFAULT_CONFORMANCE_TESTS = ready,allocate,setlabel,setannotation,gameserver,hea
 ALPHA_CONFORMANCE_TESTS =
 # TODO: Move Counter and List tests into DEFAULT_CONFORMANCE_TESTS once the they are written for all SDKs
 COUNTS_AND_LISTS_TESTS = getcounter,updatecounter,setcountcounter,setcapacitycounter,getlist,updatelist,addlistvalue,removelistvalue
+# SDKs whose conformance clients always run the Counter and List tests, so the generic default must include them.
+COUNTS_AND_LISTS_DEFAULT_SDKS = python restapi
+comma = ,
+SDK_DEFAULT_CONFORMANCE_TESTS = $(DEFAULT_CONFORMANCE_TESTS)$(if $(filter $(SDK_FOLDER),$(COUNTS_AND_LISTS_DEFAULT_SDKS)),$(comma)$(COUNTS_AND_LISTS_TESTS))
 
 .PHONY: test-sdks test-sdk build-sdks build-sdk gen-all-sdk-grpc gen-sdk-grpc run-all-sdk-command run-sdk-command build-example
 
@@ -142,7 +146,7 @@ run-sdk-conformance-local: ensure-agones-sdk-image
 run-sdk-conformance-no-build: TIMEOUT ?= 40
 run-sdk-conformance-no-build: RANDOM := $(shell bash -c 'echo $$RANDOM')
 run-sdk-conformance-no-build: DELAY ?= $(shell bash -c "echo $$[ ($(RANDOM) % 5 ) + 1 ]")
-run-sdk-conformance-no-build: TESTS ?= $(DEFAULT_CONFORMANCE_TESTS)
+run-sdk-conformance-no-build: TESTS ?= $(SDK_DEFAULT_CONFORMANCE_TESTS)
 run-sdk-conformance-no-build: GRPC_PORT ?= 9357
 run-sdk-conformance-no-build: HTTP_PORT ?= 9358
 run-sdk-conformance-no-build: FEATURE_GATES ?=
