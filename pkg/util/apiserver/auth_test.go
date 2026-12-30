@@ -23,10 +23,14 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
+	"io"
 	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -489,4 +493,199 @@ func TestAPIServerResourceHandlerRequestHeaderAuth(t *testing.T) {
 		require.NoError(t, resp.Body.Close())
 		assert.True(t, *handled)
 	})
+}
+
+// TestAPIServerResourceHandlerTLSWatchRotation exercises the authenticated
+// resource handler over real TLS connections while the requestheader CA is
+// rotated through the ConfigMap watch: old CA, then an old+new bundle, then
+// the new CA alone. Requests that should succeed keep succeeding throughout,
+// on both reused and fresh connections, and a malformed update afterwards
+// leaves the rotated CA usable. Run with -race to check the concurrent
+// request/update paths.
+func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
+	t.Parallel()
+	oldCA, oldCAKey, oldCAPEM := generateTestCA(t, "ca-old")
+	_, oldPair := generateTestClientCert(t, oldCA, oldCAKey, "system:auth-proxy", time.Now().Add(time.Hour))
+	newCA, newCAKey, newCAPEM := generateTestCA(t, "ca-new")
+	_, newPair := generateTestClientCert(t, newCA, newCAKey, "system:auth-proxy", time.Now().Add(time.Hour))
+	serverCert := generateTestServerCert(t, oldCA, oldCAKey)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	kubeClient := fake.NewSimpleClientset(requestHeaderConfigMap(oldCAPEM, []string{"system:auth-proxy"}))
+	auth := NewRequestHeaderAuthenticator(testLogger())
+	require.NoError(t, auth.Load(ctx, kubeClient))
+	auth.Watch(ctx, kubeClient, 0)
+	require.Eventually(t, func() bool {
+		for _, action := range kubeClient.Actions() {
+			if action.GetVerb() == "watch" && action.GetResource().Resource == "configmaps" {
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, 10*time.Millisecond, "ConfigMap watch was not established")
+
+	mux := http.NewServeMux()
+	api := NewAPIServer(mux)
+	api.SetRequestHeaderAuthenticator(auth)
+	api.AddAPIResource(gv.String(), resource, func(_ http.ResponseWriter, _ *http.Request, _ string) error {
+		return nil
+	})
+	ts := httptest.NewUnstartedServer(mux)
+	ts.TLS = &tls.Config{
+		Certificates: []tls.Certificate{serverCert},
+		ClientAuth:   tls.RequestClientCert,
+	}
+	ts.StartTLS()
+	defer ts.Close()
+	path := ts.URL + "/apis/allocation.agones.dev/v1/namespaces/default/gameserverallocations"
+
+	serverPool := x509.NewCertPool()
+	require.True(t, serverPool.AppendCertsFromPEM(oldCAPEM))
+	newClient := func(pair tls.Certificate, freshConnections bool) *http.Client {
+		return &http.Client{
+			Timeout: 5 * time.Second,
+			Transport: &http.Transport{
+				DisableKeepAlives: freshConnections,
+				TLSClientConfig: &tls.Config{
+					RootCAs:      serverPool,
+					Certificates: []tls.Certificate{pair},
+				},
+			},
+		}
+	}
+	// Index 0 is the old certificate, 1 is the new one; each has a
+	// keep-alive client (reused connections) and a fresh-connection client.
+	clients := [2][2]*http.Client{
+		{newClient(oldPair, false), newClient(oldPair, true)},
+		{newClient(newPair, false), newClient(newPair, true)},
+	}
+	get := func(client *http.Client) (int, error) {
+		resp, err := client.Get(path)
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode, nil
+	}
+	requireStatus := func(client *http.Client, want int) {
+		t.Helper()
+		status, err := get(client)
+		require.NoError(t, err)
+		require.Equal(t, want, status)
+	}
+	eventuallyStatus := func(client *http.Client, want int, msg string) {
+		t.Helper()
+		require.Eventually(t, func() bool {
+			status, err := get(client)
+			return err == nil && status == want
+		}, 5*time.Second, 20*time.Millisecond, msg)
+	}
+	updateConfigMap := func(caPEM []byte, resourceVersion string) {
+		t.Helper()
+		cm := requestHeaderConfigMap(caPEM, []string{"system:auth-proxy"})
+		cm.ResourceVersion = resourceVersion
+		_, err := kubeClient.CoreV1().ConfigMaps(requestHeaderAuthNamespace).Update(ctx, cm, metav1.UpdateOptions{})
+		require.NoError(t, err)
+	}
+
+	// Concurrent workers. certMode selects which certificate they present:
+	// 0 = old only, 1 = alternate old/new, 2 = new only. Every request they
+	// send is expected to succeed in the phase it is sent.
+	var certMode atomic.Int32
+	// phaseMu makes mode switches atomic with request starts: a worker
+	// holds the read lock for the whole request, so switching mode waits
+	// for in-flight requests from the previous phase to finish. Without
+	// it, a worker could pick the old certificate just before the final
+	// rotation lands and fail through no fault of the rotation.
+	var phaseMu sync.RWMutex
+	setCertMode := func(mode int32) {
+		phaseMu.Lock()
+		certMode.Store(mode)
+		phaseMu.Unlock()
+	}
+	var successes atomic.Int64
+	errs := make(chan error, 64)
+	stop := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := 0; ; n++ {
+				select {
+				case <-stop:
+					return
+				default:
+				}
+				phaseMu.RLock()
+				cert := 0
+				switch certMode.Load() {
+				case 1:
+					cert = (i + n) % 2
+				case 2:
+					cert = 1
+				}
+				status, err := get(clients[cert][n%2])
+				phaseMu.RUnlock()
+				if err != nil {
+					select {
+					case errs <- err:
+					default:
+					}
+					return
+				}
+				if status != http.StatusOK {
+					select {
+					case errs <- fmt.Errorf("cert %d: got status %d, want 200", cert, status):
+					default:
+					}
+					return
+				}
+				successes.Add(1)
+			}
+		}()
+	}
+	stopWorkers := func() {
+		close(stop)
+		wg.Wait()
+		select {
+		case err := <-errs:
+			require.NoError(t, err, "a request expected to succeed during rotation failed")
+		default:
+		}
+		assert.Positive(t, successes.Load(), "expected concurrent requests to run during rotation")
+	}
+
+	// Old CA only: old certificate succeeds, new one does not yet.
+	requireStatus(clients[0][0], http.StatusOK)
+	requireStatus(clients[1][0], http.StatusUnauthorized)
+
+	// Rotate to the old+new bundle while old-cert requests are in flight.
+	bundle := append(append([]byte{}, oldCAPEM...), newCAPEM...)
+	updateConfigMap(bundle, "2")
+	eventuallyStatus(clients[1][1], http.StatusOK, "new CA from the bundle was not applied by the watch")
+
+	// Overlap: switch between old and new client certificates while
+	// requests run concurrently on reused and fresh connections.
+	setCertMode(1)
+	time.Sleep(250 * time.Millisecond)
+
+	// Finish rotation to the new CA alone, with new-cert requests running.
+	setCertMode(2)
+	updateConfigMap(newCAPEM, "3")
+	eventuallyStatus(clients[0][1], http.StatusUnauthorized, "old CA still accepted after rotation completed")
+	time.Sleep(100 * time.Millisecond)
+	stopWorkers()
+
+	// A malformed update must leave the rotated (new) CA usable.
+	corrupt := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("not a certificate")})
+	updateConfigMap(append(append([]byte{}, corrupt...), oldCAPEM...), "4")
+	require.Never(t, func() bool {
+		status, err := get(clients[0][0])
+		return err == nil && status == http.StatusOK
+	}, 500*time.Millisecond, 50*time.Millisecond, "malformed update replaced the working CA")
+	requireStatus(clients[1][0], http.StatusOK)
+	requireStatus(clients[1][1], http.StatusOK)
 }
