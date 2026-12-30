@@ -225,6 +225,14 @@ The following tables lists the configurable parameters of the Agones chart and t
 | --------- | ----------- | ------- |
 | `agones.controller.env` | Additional [environment variables](https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/) to inject into the controller pod | `[]` |
 
+{{% feature publishVersion="1.64.0" %}}
+
+| Parameter                 | Description                                                             | Default |
+| ------------------------- | ----------------------------------------------------------------------- | ------- |
+| `agones.ping.udp.workers` | Number of UDP packets the ping service handles at once, in each instance | `8`     |
+
+{{% /feature %}}
+
 
 ### SDK Server
 
