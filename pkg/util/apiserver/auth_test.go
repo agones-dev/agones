@@ -29,6 +29,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -495,6 +496,19 @@ func TestAPIServerResourceHandlerRequestHeaderAuth(t *testing.T) {
 	})
 }
 
+type rejectionHook struct{ rejected chan struct{} }
+
+func (h *rejectionHook) Levels() []logrus.Level { return []logrus.Level{logrus.ErrorLevel} }
+func (h *rejectionHook) Fire(e *logrus.Entry) error {
+	if e.Message == "could not update requestheader authentication from ConfigMap, keeping the previous CA" {
+		select {
+		case h.rejected <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
+
 // TestAPIServerResourceHandlerTLSWatchRotation exercises the authenticated
 // resource handler over real TLS connections while the requestheader CA is
 // rotated through the ConfigMap watch: old CA, then an old+new bundle, then
@@ -510,10 +524,14 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 	_, newPair := generateTestClientCert(t, newCA, newCAKey, "system:auth-proxy", time.Now().Add(time.Hour))
 	serverCert := generateTestServerCert(t, oldCA, oldCAKey)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	kubeClient := fake.NewSimpleClientset(requestHeaderConfigMap(oldCAPEM, []string{"system:auth-proxy"}))
-	auth := NewRequestHeaderAuthenticator(testLogger())
+	// Capture the watcher's rejection log so the malformed-update phase can
+	// wait until the event was actually processed.
+	rejected := make(chan struct{}, 1)
+	logger := logrus.New()
+	logger.AddHook(&rejectionHook{rejected: rejected})
+	auth := NewRequestHeaderAuthenticator(logrus.NewEntry(logger))
 	require.NoError(t, auth.Load(ctx, kubeClient))
 	auth.Watch(ctx, kubeClient, 0)
 	require.Eventually(t, func() bool {
@@ -560,8 +578,20 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 		{newClient(oldPair, false), newClient(oldPair, true)},
 		{newClient(newPair, false), newClient(newPair, true)},
 	}
+	var reusedConns atomic.Int64
 	get := func(client *http.Client) (int, error) {
-		resp, err := client.Get(path)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
+		if err != nil {
+			return 0, err
+		}
+		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) {
+				if info.Reused {
+					reusedConns.Add(1)
+				}
+			},
+		}))
+		resp, err := client.Do(req)
 		if err != nil {
 			return 0, err
 		}
@@ -605,14 +635,12 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 		certMode.Store(mode)
 		phaseMu.Unlock()
 	}
-	var successes atomic.Int64
+	var phaseSuccesses [3]atomic.Int64
 	errs := make(chan error, 64)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	for i := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for n := 0; ; n++ {
 				select {
 				case <-stop:
@@ -621,7 +649,8 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 				}
 				phaseMu.RLock()
 				cert := 0
-				switch certMode.Load() {
+				mode := certMode.Load()
+				switch mode {
 				case 1:
 					cert = (i + n) % 2
 				case 2:
@@ -643,9 +672,9 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 					}
 					return
 				}
-				successes.Add(1)
+				phaseSuccesses[mode].Add(1)
 			}
-		}()
+		})
 	}
 	stopWorkers := func() {
 		close(stop)
@@ -655,12 +684,22 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 			require.NoError(t, err, "a request expected to succeed during rotation failed")
 		default:
 		}
-		assert.Positive(t, successes.Load(), "expected concurrent requests to run during rotation")
+		for phase := range phaseSuccesses {
+			assert.Positive(t, phaseSuccesses[phase].Load(), "no successful worker requests in phase %d", phase)
+		}
+		assert.Positive(t, reusedConns.Load(), "expected at least one reused connection")
+	}
+
+	waitPhase := func(phase int32, msg string) {
+		t.Helper()
+		before := phaseSuccesses[phase].Load()
+		require.Eventually(t, func() bool { return phaseSuccesses[phase].Load() > before }, 5*time.Second, 10*time.Millisecond, msg)
 	}
 
 	// Old CA only: old certificate succeeds, new one does not yet.
 	requireStatus(clients[0][0], http.StatusOK)
 	requireStatus(clients[1][0], http.StatusUnauthorized)
+	waitPhase(0, "no successful old-CA-phase worker requests")
 
 	// Rotate to the old+new bundle while old-cert requests are in flight.
 	bundle := append(append([]byte{}, oldCAPEM...), newCAPEM...)
@@ -670,22 +709,24 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 	// Overlap: switch between old and new client certificates while
 	// requests run concurrently on reused and fresh connections.
 	setCertMode(1)
-	time.Sleep(250 * time.Millisecond)
+	waitPhase(1, "no successful overlap-phase worker requests")
 
 	// Finish rotation to the new CA alone, with new-cert requests running.
 	setCertMode(2)
 	updateConfigMap(newCAPEM, "3")
 	eventuallyStatus(clients[0][1], http.StatusUnauthorized, "old CA still accepted after rotation completed")
-	time.Sleep(100 * time.Millisecond)
+	waitPhase(2, "no successful new-CA-phase worker requests")
 	stopWorkers()
 
 	// A malformed update must leave the rotated (new) CA usable.
 	corrupt := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("not a certificate")})
 	updateConfigMap(append(append([]byte{}, corrupt...), oldCAPEM...), "4")
-	require.Never(t, func() bool {
-		status, err := get(clients[0][0])
-		return err == nil && status == http.StatusOK
-	}, 500*time.Millisecond, 50*time.Millisecond, "malformed update replaced the working CA")
+	select {
+	case <-rejected:
+	case <-time.After(5 * time.Second):
+		t.Fatal("watcher did not process and reject the malformed update")
+	}
+	requireStatus(clients[0][0], http.StatusUnauthorized)
 	requireStatus(clients[1][0], http.StatusOK)
 	requireStatus(clients[1][1], http.StatusOK)
 }
