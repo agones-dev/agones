@@ -238,40 +238,47 @@ func (s *GameServerSelector) ApplyDefaults() {
 
 // Matches checks to see if a GameServer matches a given GameServerSelector's criteria.
 // Will panic if the `GameServerSelector` has not passed `Validate()`.
+// If matching against multiple GameServers, use Matcher() to only convert the LabelSelector once.
 func (s *GameServerSelector) Matches(gs *agonesv1.GameServer) bool {
+	return s.Matcher()(gs)
+}
 
+// Matcher converts the LabelSelector once, and returns a function that checks if a GameServer matches this
+// GameServerSelector's criteria.
+// Will panic if the `GameServerSelector` has not passed `Validate()`.
+func (s *GameServerSelector) Matcher() func(*agonesv1.GameServer) bool {
 	// Assume at this point, this has already been run through Validate(), and it can be converted.
-	// We end up running LabelSelectorAsSelector twice for each allocation, but if we store the results of this
-	// function within the GameServerSelector, we can't fuzz the GameServerAllocation as reflect.DeepEqual
-	// will fail due to the unexported field.
+	// The result is not stored within the GameServerSelector, as unexported state (e.g. a sync.Once) breaks round trip
+	// fuzzing and the generated DeepCopy.
 	selector, err := metav1.LabelSelectorAsSelector(&s.LabelSelector)
 	if err != nil {
-		panic("GameServerSelector.Validate() has not been called before calling GameServerSelector.Matches(...)")
+		panic("GameServerSelector.Validate() has not been called before calling GameServerSelector.Matcher()")
 	}
 
-	// first check labels
-	if !selector.Matches(labels.Set(gs.ObjectMeta.Labels)) {
-		return false
-	}
-
-	// then if state is being checked, check state
-	if s.GameServerState != nil && gs.Status.State != *s.GameServerState {
-		return false
-	}
-
-	// Only check for matches if there are CounterSelectors or ListSelectors
-	if len(s.Counters) != 0 {
-		if !s.matchCounters(gs) {
+	return func(gs *agonesv1.GameServer) bool {
+		// check state first, as it is the cheapest check
+		if s.GameServerState != nil && gs.Status.State != *s.GameServerState {
 			return false
 		}
-	}
-	if len(s.Lists) != 0 {
-		if !s.matchLists(gs) {
+
+		if !selector.Matches(labels.Set(gs.ObjectMeta.Labels)) {
 			return false
 		}
-	}
 
-	return true
+		// Only check for matches if there are CounterSelectors or ListSelectors
+		if len(s.Counters) != 0 {
+			if !s.matchCounters(gs) {
+				return false
+			}
+		}
+		if len(s.Lists) != 0 {
+			if !s.matchLists(gs) {
+				return false
+			}
+		}
+
+		return true
+	}
 }
 
 // matchCounters returns true if there is a match for the CounterSelector in the GameServerStatus
