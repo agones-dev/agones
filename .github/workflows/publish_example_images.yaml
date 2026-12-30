@@ -57,6 +57,7 @@ jobs:
             custom-controller
             nodejs-simple
             rust-simple
+            simple-game-server
             supertuxkart
             xonotic
           )
@@ -139,6 +140,11 @@ jobs:
               exit 1
               ;;
           esac
+      # Examples with a linux/arm64 image, such as simple-game-server, build it under emulation.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1  # v4.4.0
+        if: steps.check.outputs.publish == 'true'
+        with:
+          platforms: arm64
       - name: Build and push the image
         if: steps.check.outputs.publish == 'true'
         env:

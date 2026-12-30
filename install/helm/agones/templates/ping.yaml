@@ -111,6 +111,8 @@ spec:
             value: {{ .Values.agones.ping.http.response | quote }}
           - name: UDP_RATE_LIMIT
             value: {{ .Values.agones.ping.udp.rateLimit | quote }}
+          - name: UDP_WORKERS
+            value: {{ .Values.agones.ping.udp.workers | quote }}
           - name: FEATURE_GATES
             value: {{ .Values.agones.featureGates | quote }}
 {{- if .Values.agones.ping.env }}
