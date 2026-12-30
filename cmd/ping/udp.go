@@ -33,8 +33,8 @@ import (
 	"k8s.io/utils/clock"
 )
 
-// udpWorkers is how many packets are handled at once
-const udpWorkers = 8
+// defaultUDPWorkers is how many packets are handled at once, unless configured otherwise
+const defaultUDPWorkers = 8
 
 // udpServer is a rate limited udp server that echos
 // udp packets back to senders
@@ -43,6 +43,7 @@ type udpServer struct {
 	conn        net.PacketConn
 	rateLimit   rate.Limit
 	rateBurst   int
+	workers     int
 	clock       clock.WithTickerAndDelayedExecution
 	limitsMutex sync.Mutex
 	limits      map[string]*visitor
@@ -63,6 +64,7 @@ type visitor struct {
 func newUDPServer(rateLimit rate.Limit) *udpServer {
 	udpSrv := &udpServer{
 		rateLimit:   rateLimit,
+		workers:     defaultUDPWorkers,
 		rateBurst:   int(math.Floor(float64(rateLimit))),
 		clock:       clock.RealClock{},
 		limitsMutex: sync.Mutex{},
@@ -110,7 +112,7 @@ func (u *udpServer) readWriteLoop(ctx context.Context) {
 	// A fixed number of workers, not a goroutine per packet: a flood of packets
 	// would start goroutines faster than they finish. Excess packets are dropped
 	// by the socket buffer instead.
-	for range udpWorkers {
+	for range u.workers {
 		go u.readWrite(ctx)
 	}
 }

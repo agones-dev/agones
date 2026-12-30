@@ -149,6 +149,7 @@ func TestUDPServerDoesNotReadAheadOfResponses(t *testing.T) {
 	// A high limit, so that every worker ends up blocked in a write.
 	u := newUDPServer(1000)
 	conn := &floodConn{release: make(chan struct{})}
+	u.workers = 3
 	u.conn = conn
 	ctx, cancel := context.WithCancel(context.Background())
 	defer func() {
@@ -158,8 +159,8 @@ func TestUDPServerDoesNotReadAheadOfResponses(t *testing.T) {
 
 	u.readWriteLoop(ctx)
 
-	assert.Never(t, func() bool { return conn.reads.Load() > udpWorkers }, time.Second, 10*time.Millisecond)
-	assert.Equal(t, int32(udpWorkers), conn.reads.Load())
+	assert.Never(t, func() bool { return int(conn.reads.Load()) > u.workers }, time.Second, 10*time.Millisecond)
+	assert.Equal(t, u.workers, int(conn.reads.Load()))
 }
 
 func defaultFixture(cl clock.WithTickerAndDelayedExecution) (*udpServer, error) {
