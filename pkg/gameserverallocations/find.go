@@ -15,7 +15,9 @@
 package gameserverallocations
 
 import (
+	"iter"
 	"math/rand"
+	"slices"
 
 	"agones.dev/agones/pkg/apis"
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
@@ -29,73 +31,63 @@ import (
 // Distributed: will search in a random order through the list
 // It is assumed that all gameservers passed in, are Ready and not being deleted, and are sorted in Packed priority order
 func findGameServerForAllocation(gsa *allocationv1.GameServerAllocation, list []*agonesv1.GameServer) (*agonesv1.GameServer, int, error) {
-	type result struct {
-		gs    *agonesv1.GameServer
-		index int
-	}
-
-	selectors := make([]*result, len(gsa.Spec.Selectors))
-
-	var loop func(list []*agonesv1.GameServer, f func(i int, gs *agonesv1.GameServer))
-
 	// packed is forward looping, distributed is random looping
+	var loop iter.Seq2[int, *agonesv1.GameServer]
 	switch gsa.Spec.Scheduling {
 	case apis.Packed:
-		loop = func(list []*agonesv1.GameServer, f func(i int, gs *agonesv1.GameServer)) {
-			for i, gs := range list {
-				f(i, gs)
-			}
-		}
+		loop = slices.All(list)
 	case apis.Distributed:
-		// randomised looping - make a list of indices, and then randomise them
-		// as we don't want to change the order of the gameserver slice
 		if len(gsa.Spec.Priorities) == 0 {
-			l := len(list)
-			indices := make([]int, l)
-			for i := range l {
-				indices[i] = i
-			}
-			rand.Shuffle(l, func(i, j int) { //nolint:gosec
-				indices[i], indices[j] = indices[j], indices[i]
-			})
-
-			loop = func(list []*agonesv1.GameServer, f func(i int, gs *agonesv1.GameServer)) {
-				for _, i := range indices {
-					f(i, list[i])
+			// randomised looping - loop over randomised indices, as we don't want to change the order of
+			// the gameserver slice
+			loop = func(yield func(int, *agonesv1.GameServer) bool) {
+				for _, i := range rand.Perm(len(list)) { //nolint:gosec
+					if !yield(i, list[i]) {
+						return
+					}
 				}
 			}
 		} else {
 			// When Priorities are set we do not do randomized looping -- instead choose the game
 			// server based on the list of Priorities. (The order in which the game servers were sorted
 			// in ListSortedGameServersPriorities.)
-			loop = func(list []*agonesv1.GameServer, f func(i int, gs *agonesv1.GameServer)) {
-				for i, gs := range list {
-					f(i, gs)
-				}
-			}
+			loop = slices.All(list)
 		}
 	default:
 		return nil, -1, errs.Errorf("scheduling strategy of '%s' is not supported", gsa.Spec.Scheduling)
 	}
 
-	loop(list, func(i int, gs *agonesv1.GameServer) {
+	// convert each selector once, rather than once per gameserver
+	matchers := make([]func(*agonesv1.GameServer) bool, len(gsa.Spec.Selectors))
+	for i := range gsa.Spec.Selectors {
+		matchers[i] = gsa.Spec.Selectors[i].Matcher()
+	}
+
+	var found *agonesv1.GameServer
+	index := 0
+	for i, gs := range loop {
+		// once the first selector has a match, there is nothing better to find
+		if len(matchers) == 0 {
+			break
+		}
+
 		// only search the same namespace
 		if gs.ObjectMeta.Namespace != gsa.ObjectMeta.Namespace {
-			return
+			continue
 		}
 
-		for j, sel := range gsa.Spec.Selectors {
-			if selectors[j] == nil && sel.Matches(gs) {
-				selectors[j] = &result{gs: gs, index: i}
+		for j, matches := range matchers {
+			if matches(gs) {
+				found, index = gs, i
+				// from here, only a match on an earlier selector is an improvement
+				matchers = matchers[:j]
+				break
 			}
-		}
-	})
-
-	for _, r := range selectors {
-		if r != nil {
-			return r.gs, r.index, nil
 		}
 	}
 
-	return nil, 0, ErrNoGameServer
+	if found == nil {
+		return nil, 0, ErrNoGameServer
+	}
+	return found, index, nil
 }
