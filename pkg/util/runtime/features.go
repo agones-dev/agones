@@ -46,12 +46,13 @@ const (
 	// FeatureRollingUpdateFix is a feature flag to enable/disable fleet controller fixes.
 	FeatureRollingUpdateFix Feature = "RollingUpdateFix"
 
+	// FeatureCountsAndLists is a feature flag that enables counts and lists feature
+	// (a generic implementation of the player tracking feature).
+	// Stable since 1.64.0: always on, retained only so that existing gate strings still parse.
+	FeatureCountsAndLists Feature = "CountsAndLists"
+
 	////////////////
 	// Beta features
-
-	// FeatureCountsAndLists is a feature flag that enables counts and lists feature
-	// (a generic implenetation of the player tracking feature).
-	FeatureCountsAndLists Feature = "CountsAndLists"
 
 	// FeatureGKEAutopilotExtendedDurationPods enables the use of Extended Duration pods
 	// when Agones is running on Autopilot. Available on 1.28+ only.
@@ -155,9 +156,9 @@ var (
 		FeaturePortPolicyNone:           true,
 		FeaturePortRanges:               true,
 		FeatureRollingUpdateFix:         true,
+		FeatureCountsAndLists:           true,
 
 		// Beta features
-		FeatureCountsAndLists:                   true,
 		FeatureGKEAutopilotExtendedDurationPods: true,
 		FeatureScheduledAutoscaler:              true,
 		FeatureFleetAutoscaleRequestMetaData:    true,

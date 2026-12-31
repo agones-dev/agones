@@ -16,7 +16,9 @@ persistent world server where players connect and disconnect from a large map.
 
 ## Tracking Players Through Lists
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 <a href="../../../diagrams/allocation-player-capacity-list.puml.png" target="_blank">
 <img src="../../../diagrams/allocation-player-capacity-list.puml.png" alt="Player Capacity Allocation Diagram" />

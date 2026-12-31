@@ -115,9 +115,7 @@ def main():
     sdk.allocate()
     print("python: ...Allocated")
 
-    feature_gates = os.environ.get("FEATURE_GATES", "")
-    if "CountsAndLists=true" in feature_gates:
-        run_counts_and_lists(sdk.beta)
+    run_counts_and_lists(sdk.beta)
 
     print("python: Shutting down...")
     sdk.shutdown()

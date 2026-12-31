@@ -17,7 +17,9 @@ Here are two different approaches to solving this problem with Agones:
 
 ## Session/Room Counters
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 Utilising the allocation `gameServerState` filter as well as the new ability to add Counter capacity and counts to
 `GameServer` records at both [allocation time]({{% ref "/docs/Reference/gameserverallocation.md" %}}), and from

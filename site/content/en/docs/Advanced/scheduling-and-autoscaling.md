@@ -113,7 +113,9 @@ Nodes that already have allocated `GameServers` running on them.
 
 ##### Counter and List Priorities
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 When `priorities` are configured on a `GameServerAllocation`, they act as a tie-breaker for `GameServers` on Nodes with equal utilisation. `Ascending` order (the default) prioritises `GameServers` with less available `Counter` or `List` capacity, and `Descending` order prioritises those with greater available capacity. See the [GameServerAllocation]({{< relref "../Reference/gameserverallocation.md" >}}) reference for configuration details.
 
@@ -135,7 +137,9 @@ With the "Packed" strategy, Fleets will remove `Ready` `GameServers` from Nodes 
 
 ##### Counter and List Priorities
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 When `priorities` are configured on the `Fleet`, they act as a tie-breaker for `GameServers` on the same `Node` with equal total counts. `Ascending` order (the default) removes `GameServers` with less available `Counter` or `List` capacity first, and `Descending` order removes those with greater available capacity first. See the [Fleet]({{< relref "../Reference/fleet.md" >}}) reference for configuration details.
 
@@ -189,7 +193,9 @@ number of allocated `GameServers` on them.
 
 ##### Counter and List Priorities
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 When `priorities` are configured on a `GameServerAllocation`, instead of random `GameServer` selection, `GameServers` are sorted and selected in priority order. `Ascending` order (the default) prioritises `GameServers` with less available `Counter` or `List` capacity, and `Descending` order prioritises those with greater available capacity. See the [GameServerAllocation]({{< relref "../Reference/gameserverallocation.md" >}}) reference for configuration details.
 
@@ -206,6 +212,8 @@ second is not defined.
 
 ##### Counter and List Priorities
 
+{{% feature expiryVersion="1.64.0" %}}
 {{< beta title="Counters And Lists" gate="CountsAndLists" >}}
+{{% /feature %}}
 
 When `priorities` are configured on the `Fleet`, `GameServers` are removed in priority order (with creation timestamp as a tie-breaker, oldest first). `Ascending` order (the default) removes `GameServers` with less available `Counter` or `List` capacity first, and `Descending` order removes those with greater available capacity first. See the [Fleet]({{< relref "../Reference/fleet.md" >}}) reference for configuration details.

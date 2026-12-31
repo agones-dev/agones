@@ -1742,9 +1742,6 @@ func TestFleetResourceValidation(t *testing.T) {
 }
 
 func TestFleetAggregatedCounterStatus(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.SkipNow()
-	}
 	t.Parallel()
 	ctx := context.Background()
 	client := framework.AgonesClient.AgonesV1()
@@ -1825,9 +1822,6 @@ func TestFleetAggregatedCounterStatus(t *testing.T) {
 }
 
 func TestFleetAggregatedListStatus(t *testing.T) {
-	if !runtime.FeatureEnabled(runtime.FeatureCountsAndLists) {
-		t.SkipNow()
-	}
 	t.Parallel()
 	ctx := context.Background()
 	client := framework.AgonesClient.AgonesV1()
