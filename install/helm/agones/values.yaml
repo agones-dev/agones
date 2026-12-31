@@ -206,6 +206,7 @@ agones:
     udp:
       expose: true
       rateLimit: 20
+      workers: 8
       port: 50000
       nodePort: 0 # nodePort will be used if the serviceType is set to NodePort
       serviceType: LoadBalancer

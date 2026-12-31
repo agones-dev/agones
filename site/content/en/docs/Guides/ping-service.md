@@ -41,6 +41,10 @@ per sender address, per running instance (default is 2).
 
 This rate limit can be raised or lowered via the Helm install parameter `agones.ping.udp.rateLimit`.
 
+{{% feature publishVersion="1.64.0" %}}
+Packets are handled by 8 workers in each instance. This can be changed via the Helm install parameter `agones.ping.udp.workers`.
+{{% /feature %}}
+
 UDP packets are also limited to 1024 bytes in size. 
 
 To lookup the details of this service, run `kubectl describe service agones-ping-udp-service --namespace=agones-system`
