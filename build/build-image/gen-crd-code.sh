@@ -28,10 +28,32 @@ source "${CODEGEN_SCRIPT}"
 echo "Generating CRD client code..."
 OUTPUT_DIR="/go/src/agones.dev/agones/pkg/client"
 OUTPUT_PKG="agones.dev/agones/pkg/client"
+OPENAPI_OUTPUT_DIR="/go/src/agones.dev/agones/pkg/apis/openapi"
+OPENAPI_OUTPUT_PKG="agones.dev/agones/pkg/apis/openapi"
+OPENAPI_SCHEMA="$(mktemp)"
+OPENAPI_REPORT="$(mktemp)"
+trap 'rm -f "${OPENAPI_SCHEMA}" "${OPENAPI_REPORT}"' EXIT
+
+kube::codegen::gen_openapi \
+  --output-dir "${OPENAPI_OUTPUT_DIR}" \
+  --output-pkg "${OPENAPI_OUTPUT_PKG}" \
+  --boilerplate /go/src/agones.dev/agones/build/boilerplate.go.txt \
+  --report-filename "${OPENAPI_REPORT}" \
+  --update-report \
+  --extra-pkgs k8s.io/api/admissionregistration/v1 \
+  --extra-pkgs k8s.io/api/apps/v1 \
+  --extra-pkgs k8s.io/api/autoscaling/v1 \
+  --extra-pkgs k8s.io/api/core/v1 \
+  --extra-pkgs k8s.io/apimachinery/pkg/util/intstr \
+  /go/src/agones.dev/agones/pkg/apis
+
+go run -mod=vendor /go/src/agones.dev/agones/build/scripts/generate-applyconfiguration-openapi \
+  --output "${OPENAPI_SCHEMA}"
 
 kube::codegen::gen_client \
   --with-watch \
   --with-applyconfig \
+  --applyconfig-openapi-schema "${OPENAPI_SCHEMA}" \
   --output-dir "${OUTPUT_DIR}" \
   --output-pkg "${OUTPUT_PKG}" \
   --boilerplate /go/src/agones.dev/agones/build/boilerplate.go.txt \
@@ -51,6 +73,7 @@ done < <(grep -rl --include '*.go' -E '^\s*//\s*\+genclient' /go/src/agones.dev/
   --go-header-file /go/src/agones.dev/agones/build/boilerplate.go.txt \
   --output-dir "${OUTPUT_DIR}/applyconfiguration" \
   --output-pkg "${OUTPUT_PKG}/applyconfiguration" \
+  --openapi-schema "${OPENAPI_SCHEMA}" \
   "${APPLYCONFIG_PKGS[@]}" \
   agones.dev/agones/pkg/apis/plugins/v1
 

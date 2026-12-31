@@ -22,6 +22,7 @@ import (
 
 // fakeAPIHooks is a stubabble, fake implementation of APIHooks
 // This needs to be private, so it doesn't get picked up by the DeepCopy() generation toolkit.
+// +k8s:openapi-gen=false
 type fakeAPIHooks struct {
 	StubValidateGameServerSpec func(*GameServerSpec, *field.Path) field.ErrorList
 	StubValidateScheduling     func(apis.SchedulingStrategy, *field.Path) field.ErrorList

@@ -13,6 +13,7 @@
 // limitations under the License.
 
 // +k8s:deepcopy-gen=package
+// +k8s:openapi-gen=true
 
 // Package v1 contains shared types for configuring plugins, such as Wasm modules and the URLs they are
 // loaded from. These types are used as fields within other Agones resources, and this group does not
