@@ -371,10 +371,24 @@ If there isn't an SDK for the language and platform you are looking for, you hav
 
 ### gRPC Client Generation
 
-If client generation is well supported by [gRPC](https://grpc.io/docs/), then generate client(s) from
-the proto files found in the {{% ghlink href="proto/sdk" %}}`proto/sdk`{{% /ghlink %}},
-directory and look at the current {{< ghlink href="sdks" >}}sdks{{< /ghlink >}} to see how the wrappers are
-implemented to make interaction with the SDK server simpler for the user.
+Download the protobuf definitions for your Agones version from the
+[releases page](https://github.com/agones-dev/agones/releases):
+
+| Archive | Service definitions |
+| --- | --- |
+| `agones-sdk-protos-<version>.zip` | `sdk.proto`, `alpha.proto`, `beta.proto` |
+| `agones-allocation-protos-<version>.zip` | `proto/allocation/allocation.proto`, `proto/allocation/processor.proto` |
+
+Unpack the archive and use its root as a protobuf import directory. The archives include the required
+Google API and gRPC-Gateway definitions; your protobuf toolchain provides the standard `google/protobuf` types.
+
+For a Java project with the [protobuf Gradle plugin](https://github.com/google/protobuf-gradle-plugin)
+and the gRPC Java generator configured, extract the appropriate archive's `.proto` files into
+`src/main/proto` (preserving the directory structure), then run `./gradlew generateProto`.
+Remove the old definitions before extracting a newer release.
+
+For older releases without archives, use the proto files from the matching source tag. The
+{{< ghlink href="sdks" >}}existing SDKs{{< /ghlink >}} show how to wrap generated [gRPC](https://grpc.io/docs/) clients.
 
 ### REST API Implementation
 

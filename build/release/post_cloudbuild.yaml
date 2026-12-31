@@ -33,6 +33,20 @@ steps:
       - .
 
   #
+  # Build and test the proto bundles before publishing any release artifacts.
+  #
+  - name: gcr.io/cloud-builders/gsutil
+    id: verify-protos
+    waitFor: [clone]
+    entrypoint: python3
+    args: [-B, build/release/test_package_protos.py]
+  - name: gcr.io/cloud-builders/gsutil
+    id: package-protos
+    waitFor: [verify-protos]
+    entrypoint: python3
+    args: [build/release/package-protos.py, "${_VERSION}", "."]
+
+  #
   # Creates the initial make + docker build platform
   #
   - name: ubuntu
@@ -82,6 +96,14 @@ steps:
   #
   # Zip up artifacts and push to cloud storage
   #
+  - name: gcr.io/cloud-builders/gsutil
+    waitFor: [package-protos, build-images, create-bucket]
+    args:
+      - -m
+      - cp
+      - agones-sdk-protos-${_VERSION}.zip
+      - agones-allocation-protos-${_VERSION}.zip
+      - ${_STORAGE}
   - name: gcr.io/cloud-builders/gsutil
     waitFor: [build-images]
     dir: cmd/sdk-server/bin
