@@ -428,7 +428,7 @@ func TestListSortedGameServersPriorities(t *testing.T) {
 			},
 			want: []*agonesv1.GameServer{&gs2, &gs4, &gs1, &gs3, &gs5, &gs6},
 		},
-		"Sort lexigraphically as no game server has the priority": {
+		"Sort lexicographically as no game server has the priority": {
 			list: []agonesv1.GameServer{gs6, gs5, gs4, gs3, gs2, gs1},
 			gsa: &allocationv1.GameServerAllocation{
 				Spec: allocationv1.GameServerAllocationSpec{
@@ -620,7 +620,7 @@ func TestListSortedGameServersPrioritiesWithProcessorAllocator(t *testing.T) {
 				agonesv1.Priority{Type: "List", Key: "layers", Order: "Descending"}),
 			want: []string{"gs2", "gs4", "gs1", "gs3", "gs5", "gs6"},
 		},
-		"Sort lexigraphically as no game server has the priority": {
+		"Sort lexicographically as no game server has the priority": {
 			list: []agonesv1.GameServer{gs6, gs5, gs4, gs3, gs2, gs1},
 			gsa:  allocationWithPriorities(agonesv1.Priority{Type: "Counter", Key: "sayers", Order: "Ascending"}),
 			want: []string{"gs1", "gs2", "gs3", "gs4", "gs5", "gs6"},
