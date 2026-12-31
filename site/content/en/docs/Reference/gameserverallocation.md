@@ -102,6 +102,23 @@ spec:
       deleteValues: # removes values from a List's Values array. Any nonexistant values are ignored.
         - alice
         - bob
+  # [Stage:Alpha]
+  # [FeatureFlag:WasmAllocation]
+  # Wasm plugin to run against the selected GameServer as part of allocation. Optional.
+  # The plugin function is passed the GameServer as JSON, and returns the GameServer as JSON with
+  # any changes that should be applied as part of the allocation.
+  wasm:
+    # The exported function to call in the wasm module, defaults to 'allocate'
+    function: 'allocate'
+    # Config values to pass to the wasm program
+    config:
+      list: freeSessions
+    from:
+      url:
+        # use a service, or direct URL
+        url: "https://example.com/plugin.wasm"
+    # Optional sha256 hash of the wasm module, to verify its integrity (recommended)
+    hash: ""
   {{< /tab >}}
   {{< tab header="required & preferred (deprecated)" lang="yaml" >}}
 apiVersion: "allocation.agones.dev/v1"
@@ -187,6 +204,8 @@ The `spec` field is the actual `GameServerAllocation` specification, and it is c
 - `priorities` (Beta, requires `CountsAndLists` feature flag) alters the priority by which game `GameServers` are allocated by available capacity.
 - `counters` (Beta, "CountsAndLists" feature flag) Counter actions to perform during allocation.
 - `lists` (Beta, "CountsAndLists" feature flag) List actions to perform during allocation.
+- `wasm` (Alpha, "WasmAllocation" feature flag) Wasm action to run against the selected `GameServer` as part of
+  allocation. See [Wasm Actions](#wasm-actions) below for more details. Optional.
 
 Once created the `GameServerAllocation` will have a `status` field consisting of the following:
 
@@ -212,6 +231,128 @@ control plane, it may take some time for updates to `GameServer` selectable feat
 (although this doesn't affect the atomicity of the Allocation operation).
 
 {{% /alert %}}
+
+## Actions
+
+A `GameServerAllocation` can change the `GameServer` that it allocates with actions, which are applied in this order:
+`metadata`, `counters`, `lists`, and then `wasm`. All of the changes are made in the same update that allocates the
+`GameServer`.
+
+### Wasm Actions
+
+{{< alpha title="Wasm Allocation" gate="WasmAllocation" >}}
+
+A Wasm action runs custom logic against the `GameServer` that has been selected for allocation, as part of
+the same update that allocates it. For example, a `GameServer` that hosts multiple game sessions can use a Wasm action
+to choose which of its sessions to allocate, and to tell the caller which one it chose.
+
+Agones uses the [Extism](https://extism.org/) WebAssembly plugin framework to load and execute Wasm modules. Wasm
+modules are sandboxed, with no network or file system access, and can be written in any language that compiles to
+WebAssembly and has an
+[Extism PDK](https://extism.org/docs/concepts/pdk), such as Go, Rust, or C++.
+
+For a step-by-step walkthrough, see
+[Quickstart: Allocate a Game Server with a Wasm Action]({{< relref "../Getting Started/create-wasm-allocation.md" >}}).
+
+#### Wasm Configuration
+
+The Wasm module is loaded from either a `url`, or a `service` in the cluster, and runs within the Agones allocation
+process:
+
+- `function` is the exported function to call in the Wasm module. Defaults to `allocate`.
+- `config` is a map of config values that are passed to the Wasm module. Optional.
+- `from.url` is where the Wasm module is loaded from, and is one of:
+  - `url`: a URL to download the Wasm module from, such as `https://example.com/plugin.wasm`.
+  - `service`: a Kubernetes Service in the cluster that serves the Wasm module, with its `namespace`, `name`, and
+    optional `path` and `port`.
+
+  Either can be used with an optional `caBundle`, a PEM encoded CA bundle used to validate the server's TLS
+  certificate.
+- `hash` is the sha256 hash of the Wasm module, used to verify its integrity. Optional, but recommended.
+
+```yaml
+wasm:
+  function: allocate
+  config:
+    list: freeSessions
+  from:
+    url:
+      service:
+        namespace: default
+        name: wasm-server
+        path: /plugin.wasm
+        port: 80
+  hash: 'a1b2c3d4e5f6...'  # sha256 hash of the Wasm module
+```
+
+#### Wasm Function Specification
+
+The function is passed the selected `GameServer` as JSON, after the `metadata`, `counters` and `lists` changes in the
+`GameServerAllocation` have been applied to it, and must return the `GameServer` as JSON with any further changes it
+wants to make. The returned `GameServer` is what is saved, so the function should return the whole `GameServer` that
+it was passed, and not only the fields it changed. The `config` values are available to the function through the
+Extism PDK's config functions, such as `pdk.GetConfig()` in Go.
+
+The function must return `0` to succeed. Any other return code, or an error set through the Extism PDK, fails the
+allocation.
+
+There are some limits to what the function can change:
+
+- The `GameServer` is always `Allocated`. Any change to its state is ignored.
+- The `name`, `namespace`, `uid`, `resourceVersion`, `generation` and creation and deletion details of the `GameServer`
+  cannot be changed, so it is always the same `GameServer` that was selected for allocation.
+
+If the Wasm module cannot be loaded, its hash does not match, the function fails, or it does not return a valid
+`GameServer`, then the allocation fails with an error, and the `GameServer` is not changed. A Wasm action error fails
+the allocation straight away: it is not retried on another `GameServer`.
+
+A Wasm module has 15 seconds to download, and each call to the function has 5 seconds to complete, after which it is
+stopped and the allocation fails.
+
+Since the allocation and the changes from the Wasm action are applied to the `GameServer` in a single update, they happen
+together or not at all. Any information the caller needs from the Wasm action, such as which session was allocated, can be
+stored in the `GameServer` labels or annotations, as these are returned in the `GameServerAllocation` `status`.
+
+Wasm modules are cached in memory once they have been loaded, so they are not loaded again for each allocation. The
+cache holds the modules for up to `agones.allocator.wasmCacheSize` (default `10`) different `from` and `hash`
+combinations. To roll out a new version of a Wasm module, change its `url` or `hash`, as a module that is replaced at
+the same location without a `hash` is not loaded again until it is removed from the cache, or Agones restarts.
+
+See the {{< ghlink href="examples/allocation-wasm/" >}}allocation-wasm example{{< /ghlink >}} for a Wasm module, written in
+Go, that allocates a single session on a multi-session `GameServer`.
+
+#### Allocator Service
+
+A Wasm action can also be used when allocating through the
+[Allocator Service]({{< relref "../Advanced/allocator-service.md" >}}), with the `wasm` field of the allocation
+request. It has the same fields as the `GameServerAllocation`. For example, with REST:
+
+```json
+{
+  "namespace": "default",
+  "gameServerSelectors": [{"matchLabels": {"agones.dev/fleet": "simple-game-server"}}],
+  "wasm": {
+    "function": "allocate",
+    "config": {"list": "freeSessions"},
+    "from": {"url": {"url": "https://example.com/plugin.wasm"}}
+  }
+}
+```
+
+#### Security Considerations
+
+When the `WasmAllocation` feature gate is enabled, anyone who can allocate a `GameServer` can choose which Wasm module
+is run, and where it is downloaded from:
+
+- The Wasm module is downloaded by Agones from inside the cluster, from any URL or Service in the allocation.
+- The Wasm module runs within the Agones allocation process. It is sandboxed, and is stopped after 5 seconds, but has no
+  other limits on the memory and CPU it uses.
+- Allocations that use many different Wasm modules can push the modules in use by other allocations out of the cache.
+
+Only give access to allocation to trusted services, through
+[RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/) on `gameserverallocations` for `GameServerAllocation`, and the
+client certificates of the [Allocator Service]({{< relref "../Advanced/allocator-service.md" >}}). Use a `hash` to make
+sure the Wasm module that runs is the one you expect.
 
 ## Allocation Batching
 

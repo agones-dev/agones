@@ -381,6 +381,20 @@ The example of a Wasm autoscaler written in Go using the Extism PDK can be found
 
 It implements {{< ghlink href="examples/autoscaler-wasm/" >}}scaling logic{{< /ghlink >}} that maintains a buffer of available replicas based on allocated game servers.
 
+### Security Considerations
+
+When the `WasmAutoscaler` feature gate is enabled, anyone who can create or update a `FleetAutoscaler` can choose
+which Wasm module is run, and where it is downloaded from:
+
+- The Wasm module is downloaded by the Agones controller from inside the cluster, from any URL or Service in the
+  `FleetAutoscaler`.
+- The Wasm module runs within the Agones controller process. It is sandboxed, with no network or file system access,
+  but has no limits on the memory and CPU it uses.
+
+Only give access to `FleetAutoscalers` to trusted users and services, through
+[RBAC](https://kubernetes.io/docs/reference/access-authn-authz/rbac/), and use a `hash` to make sure the Wasm module
+that runs is the one you expect.
+
 
 ## Schedule and Chain Autoscaling
 

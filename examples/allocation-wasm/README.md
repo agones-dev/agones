@@ -6,6 +6,8 @@ A WASM plugin provides a way to run custom logic against the `GameServer` that h
 
 > This is an Alpha feature, and requires the `WasmAllocation` feature gate to be enabled.
 
+For a step-by-step walkthrough of this example, see [Quickstart: Allocate a Game Server with a Wasm Action](https://agones.dev/site/docs/getting-started/create-wasm-allocation/), and for all of the configuration options, see the [GameServerAllocation reference](https://agones.dev/site/docs/reference/gameserverallocation/#wasm-actions).
+
 ## Overview
 
 The example is a multi-session `GameServer`: each `GameServer` hosts up to three sessions, each session has its own port, and the port is named after its session. A `freeSessions` List on the `GameServer` holds the sessions that are not in use.

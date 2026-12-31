@@ -225,6 +225,14 @@ The following tables lists the configurable parameters of the Agones chart and t
 | --------- | ----------- | ------- |
 | `agones.controller.env` | Additional [environment variables](https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/) to inject into the controller pod | `[]` |
 
+{{% feature publishVersion="1.64.0" %}}
+
+| Parameter                 | Description                                                             | Default |
+| ------------------------- | ----------------------------------------------------------------------- | ------- |
+| `agones.ping.udp.workers` | Number of UDP packets the ping service handles at once, in each instance | `8`     |
+
+{{% /feature %}}
+
 
 ### SDK Server
 
@@ -349,6 +357,7 @@ The following tables lists the configurable parameters of the Agones chart and t
 | --------- | ----------- | ------- |
 | `agones.allocator.env` | Additional [environment variables](https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/) to inject into the allocator pod | `[]` |
 | `agones.allocator.processor.env` | Additional [environment variables](https://kubernetes.io/docs/tasks/inject-data-application/define-environment-variable-container/) to inject into the allocator processor pod | `[]` |
+| `agones.allocator.wasmCacheSize` | (Alpha, "WasmAllocation" feature flag) The maximum number of compiled Wasm modules for [Wasm Actions]({{< ref "/docs/Reference/gameserverallocation.md#wasm-actions" >}}) to keep in memory, per allocation process. Used by the extensions, allocator and processor | `10` |
 
 
 
