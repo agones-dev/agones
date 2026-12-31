@@ -21031,6 +21031,8 @@ spec:
             value: "ok"
           - name: UDP_RATE_LIMIT
             value: "20"
+          - name: UDP_WORKERS
+            value: "8"
           - name: FEATURE_GATES
             value: ""
 ---

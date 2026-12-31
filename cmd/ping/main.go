@@ -34,6 +34,7 @@ import (
 const (
 	httpResponseFlag = "http-response"
 	udpRateLimitFlag = "udp-rate-limit"
+	udpWorkersFlag   = "udp-workers"
 
 	// readHeaderTimeout bounds how long a client may take to send its request
 	// headers, so a Slowloris client cannot hold the listener open indefinitely.
@@ -71,6 +72,7 @@ func main() {
 
 func serveUDP(ctx context.Context, ctlConf config) *udpServer {
 	s := newUDPServer(ctlConf.UDPRateLimit)
+	s.workers = ctlConf.UDPWorkers
 	s.run(ctx)
 	return s
 }
@@ -117,6 +119,7 @@ func serveHTTP(ctlConf config, h healthcheck.Handler) func() {
 type config struct {
 	HTTPResponse string
 	UDPRateLimit rate.Limit
+	UDPWorkers   int
 }
 
 // validate returns an error if there is a validation problem
@@ -125,21 +128,28 @@ func (c *config) validate() error {
 		return errs.New("UDP Rate limit must be greater that or equal to zero")
 	}
 
+	if c.UDPWorkers < 1 {
+		return errs.New("UDP workers must be greater than zero")
+	}
+
 	return nil
 }
 
 func parseEnvFlags() config {
 	viper.SetDefault(httpResponseFlag, "ok")
 	viper.SetDefault(udpRateLimitFlag, 20)
+	viper.SetDefault(udpWorkersFlag, defaultUDPWorkers)
 
 	pflag.String(httpResponseFlag, viper.GetString(httpResponseFlag), "Flag to set text value when a 200 response is returned. Can be useful to identify clusters. Defaults to 'ok' Can also use HTTP_RESPONSE env variable")
 	pflag.Float64(udpRateLimitFlag, viper.GetFloat64(udpRateLimitFlag), "Flag to set how many UDP requests can be handled by a single source IP per second. Defaults to 20. Can also use UDP_RATE_LIMIT env variable")
+	pflag.Int(udpWorkersFlag, viper.GetInt(udpWorkersFlag), "Flag to set how many UDP packets are handled at once. Defaults to 8. Can also use UDP_WORKERS env variable")
 	runtime.FeaturesBindFlags()
 	pflag.Parse()
 
 	viper.SetEnvKeyReplacer(strings.NewReplacer("-", "_"))
 	runtime.Must(viper.BindEnv(httpResponseFlag))
 	runtime.Must(viper.BindEnv(udpRateLimitFlag))
+	runtime.Must(viper.BindEnv(udpWorkersFlag))
 	runtime.Must(viper.BindPFlags(pflag.CommandLine))
 	runtime.Must(runtime.FeaturesBindEnv())
 
@@ -148,5 +158,6 @@ func parseEnvFlags() config {
 	return config{
 		HTTPResponse: viper.GetString(httpResponseFlag),
 		UDPRateLimit: rate.Limit(viper.GetFloat64(udpRateLimitFlag)),
+		UDPWorkers:   viper.GetInt(udpWorkersFlag),
 	}
 }
