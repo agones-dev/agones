@@ -155,7 +155,7 @@ data:
           "betaGates": ["CountsAndLists", "GKEAutopilotExtendedDurationPods", "ScheduledAutoscaler",  "FleetAutoscaleRequestMetaData", "SidecarContainers"]
         },
         "Dev": {
-          "alphaGates": ["RollingUpdateSurge", "WasmAllocation", "WasmAutoscaler"],
+          "alphaGates": ["ExtensionsAPIServerAuth", "RollingUpdateSurge", "WasmAllocation", "WasmAutoscaler"],
           "betaGates": ["CountsAndLists", "GKEAutopilotExtendedDurationPods", "ScheduledAutoscaler",  "FleetAutoscaleRequestMetaData", "SidecarContainers"]
         }
       }
