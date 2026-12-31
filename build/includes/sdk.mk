@@ -168,7 +168,7 @@ run-sdk-conformance-test: ensure-build-sdk-image
 
 run-sdk-conformance-test-cpp:
 	# Do not retry sanitized C++ conformance runs so nondeterministic ASan/UBSan failures are never masked.
-	$(MAKE) run-sdk-conformance-test SDK_FOLDER=cpp GRPC_PORT=9003 HTTP_PORT=9103 TRIES=1
+	$(MAKE) run-sdk-conformance-test SDK_FOLDER=cpp GRPC_PORT=9003 HTTP_PORT=9103 TRIES=1 TESTS=$(DEFAULT_CONFORMANCE_TESTS),$(COUNTS_AND_LISTS_TESTS)
 
 run-sdk-conformance-test-node:
 	# run with on-by-default (Beta) feature flags enabled. If running locally first run `SDK_FOLDER=node make test-sdk` to build dependencies.
