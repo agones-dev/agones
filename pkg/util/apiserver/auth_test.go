@@ -578,37 +578,36 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 		{newClient(oldPair, false), newClient(oldPair, true)},
 		{newClient(newPair, false), newClient(newPair, true)},
 	}
-	var reusedConns atomic.Int64
-	get := func(client *http.Client) (int, error) {
+	// get also reports whether the connection was actually reused, per
+	// httptrace, rather than relying on the client's keep-alive setting
+	// (a keep-alive client's first request is fresh too).
+	get := func(client *http.Client) (int, bool, error) {
+		var reused atomic.Bool
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, path, nil)
 		if err != nil {
-			return 0, err
+			return 0, false, err
 		}
 		req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
-			GotConn: func(info httptrace.GotConnInfo) {
-				if info.Reused {
-					reusedConns.Add(1)
-				}
-			},
+			GotConn: func(info httptrace.GotConnInfo) { reused.Store(info.Reused) },
 		}))
 		resp, err := client.Do(req)
 		if err != nil {
-			return 0, err
+			return 0, reused.Load(), err
 		}
 		defer func() { _ = resp.Body.Close() }()
 		_, _ = io.Copy(io.Discard, resp.Body)
-		return resp.StatusCode, nil
+		return resp.StatusCode, reused.Load(), nil
 	}
 	requireStatus := func(client *http.Client, want int) {
 		t.Helper()
-		status, err := get(client)
+		status, _, err := get(client)
 		require.NoError(t, err)
 		require.Equal(t, want, status)
 	}
 	eventuallyStatus := func(client *http.Client, want int, msg string) {
 		t.Helper()
 		require.Eventually(t, func() bool {
-			status, err := get(client)
+			status, _, err := get(client)
 			return err == nil && status == want
 		}, 5*time.Second, 20*time.Millisecond, msg)
 	}
@@ -635,7 +634,18 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 		certMode.Store(mode)
 		phaseMu.Unlock()
 	}
-	var phaseSuccesses [3]atomic.Int64
+	// successes counts successful worker requests by phase, certificate
+	// (0 = old, 1 = new) and actual connection reuse (0 = fresh, 1 = reused).
+	var successes [3][2][2]atomic.Int64
+	phaseTotal := func(phase int32) int64 {
+		var total int64
+		for cert := range 2 {
+			for connection := range 2 {
+				total += successes[phase][cert][connection].Load()
+			}
+		}
+		return total
+	}
 	errs := make(chan error, 64)
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
@@ -656,7 +666,14 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 				case 2:
 					cert = 1
 				}
-				status, err := get(clients[cert][n%2])
+				status, reused, err := get(clients[cert][n%2])
+				if err == nil && status == http.StatusOK {
+					connection := 0 // fresh
+					if reused {
+						connection = 1
+					}
+					successes[mode][cert][connection].Add(1)
+				}
 				phaseMu.RUnlock()
 				if err != nil {
 					select {
@@ -672,7 +689,6 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 					}
 					return
 				}
-				phaseSuccesses[mode].Add(1)
 			}
 		})
 	}
@@ -684,16 +700,15 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 			require.NoError(t, err, "a request expected to succeed during rotation failed")
 		default:
 		}
-		for phase := range phaseSuccesses {
-			assert.Positive(t, phaseSuccesses[phase].Load(), "no successful worker requests in phase %d", phase)
+		for phase := range successes {
+			assert.Positive(t, phaseTotal(int32(phase)), "no successful worker requests in phase %d", phase)
 		}
-		assert.Positive(t, reusedConns.Load(), "expected at least one reused connection")
 	}
 
 	waitPhase := func(phase int32, msg string) {
 		t.Helper()
-		before := phaseSuccesses[phase].Load()
-		require.Eventually(t, func() bool { return phaseSuccesses[phase].Load() > before }, 5*time.Second, 10*time.Millisecond, msg)
+		before := phaseTotal(phase)
+		require.Eventually(t, func() bool { return phaseTotal(phase) > before }, 5*time.Second, 10*time.Millisecond, msg)
 	}
 
 	// Old CA only: old certificate succeeds, new one does not yet.
@@ -709,7 +724,16 @@ func TestAPIServerResourceHandlerTLSWatchRotation(t *testing.T) {
 	// Overlap: switch between old and new client certificates while
 	// requests run concurrently on reused and fresh connections.
 	setCertMode(1)
-	waitPhase(1, "no successful overlap-phase worker requests")
+	// Wait for successful overlap requests with both certificates on both
+	// actually-fresh and actually-reused connections before moving on.
+	for cert := range 2 {
+		for connection := range 2 {
+			require.Eventually(t, func() bool {
+				return successes[1][cert][connection].Load() > 0
+			}, 5*time.Second, 10*time.Millisecond,
+				"no successful overlap request: cert=%d reused=%t", cert, connection == 1)
+		}
+	}
 
 	// Finish rotation to the new CA alone, with new-cert requests running.
 	setCertMode(2)
