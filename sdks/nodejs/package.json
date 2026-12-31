@@ -4,7 +4,7 @@
         "url": "https://github.com/agones-dev/agones/issues"
     },
     "dependencies": {
-        "@grpc/grpc-js": "1.14.5",
+        "@grpc/grpc-js": "1.14.6",
         "google-protobuf": "4.0.1"
     },
     "description": "Game Server SDK for Agones, the open source project for hosting dedicated game servers on Kubernetes",
@@ -17,6 +17,10 @@
     "license": "Apache-2.0",
     "main": "src/index.js",
     "name": "@google-cloud/agones-sdk",
+    "overrides": {
+        "glob": "^15.0.14",
+        "minimatch": "^11.0.8"
+    },
     "repository": "googleforgames/agones",
     "scripts": {
         "cover": "nyc jasmine",
