@@ -18,6 +18,7 @@ import (
 	"context"
 	"sort"
 
+	"agones.dev/agones/pkg/apis"
 	"agones.dev/agones/pkg/apis/agones"
 	agonesv1 "agones.dev/agones/pkg/apis/agones/v1"
 	allocationv1 "agones.dev/agones/pkg/apis/allocation/v1"
@@ -190,6 +191,17 @@ func (c *AllocationCache) ListSortedGameServers(gsa *allocationv1.GameServerAllo
 	}
 	counts := c.counter.Counts()
 
+	if runtime.FeatureEnabled(runtime.FeatureProcessorAllocator) {
+		order := allocationOrder{nodeCounts: counts, scheduling: apis.Packed}
+		if gsa != nil {
+			order.priorities = gsa.Spec.Priorities
+		}
+		sort.Slice(list, func(i, j int) bool {
+			return order.sortsBefore(list[i], list[j])
+		})
+		return list
+	}
+
 	sort.Slice(list, func(i, j int) bool {
 		gs1 := list[i]
 		gs2 := list[j]
@@ -245,6 +257,17 @@ func (c *AllocationCache) ListSortedGameServersPriorities(gsa *allocationv1.Game
 	list := c.getGameServers()
 	if list == nil {
 		return []*agonesv1.GameServer{}
+	}
+
+	if runtime.FeatureEnabled(runtime.FeatureProcessorAllocator) {
+		order := allocationOrder{scheduling: apis.Distributed}
+		if gsa != nil {
+			order.priorities = gsa.Spec.Priorities
+		}
+		sort.Slice(list, func(i, j int) bool {
+			return order.sortsBefore(list[i], list[j])
+		})
+		return list
 	}
 
 	sort.Slice(list, func(i, j int) bool {
