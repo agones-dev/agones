@@ -27,6 +27,7 @@ locals {
   zone                          = lookup(var.cluster, "zone", "")
   name                          = lookup(var.cluster, "name", "test-cluster")
   machineType                   = lookup(var.cluster, "machineType", "e2-standard-4")
+  agonesSystemMachineType       = lookup(var.cluster, "agonesSystemMachineType", "e2-standard-4")
   initialNodeCount              = lookup(var.cluster, "initialNodeCount", "4")
   enableImageStreaming          = lookup(var.cluster, "enableImageStreaming", true)
   network                       = lookup(var.cluster, "network", "default")
@@ -180,7 +181,7 @@ resource "google_container_node_pool" "agones-system" {
   }
 
   node_config {
-    machine_type = "e2-standard-4"
+    machine_type = local.agonesSystemMachineType
 
     oauth_scopes = [
       "https://www.googleapis.com/auth/devstorage.read_only",
