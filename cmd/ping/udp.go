@@ -33,6 +33,9 @@ import (
 	"k8s.io/utils/clock"
 )
 
+// defaultUDPWorkers is how many packets are handled at once, unless configured otherwise
+const defaultUDPWorkers = 8
+
 // udpServer is a rate limited udp server that echos
 // udp packets back to senders
 type udpServer struct {
@@ -40,6 +43,7 @@ type udpServer struct {
 	conn        net.PacketConn
 	rateLimit   rate.Limit
 	rateBurst   int
+	workers     int
 	clock       clock.WithTickerAndDelayedExecution
 	limitsMutex sync.Mutex
 	limits      map[string]*visitor
@@ -60,6 +64,7 @@ type visitor struct {
 func newUDPServer(rateLimit rate.Limit) *udpServer {
 	udpSrv := &udpServer{
 		rateLimit:   rateLimit,
+		workers:     defaultUDPWorkers,
 		rateBurst:   int(math.Floor(float64(rateLimit))),
 		clock:       clock.RealClock{},
 		limitsMutex: sync.Mutex{},
@@ -101,29 +106,37 @@ func (u *udpServer) cleanUp() {
 	}
 }
 
-// readWriteLoop reads the UDP packet in, and then echos the data back
-// in a rate limited way
+// readWriteLoop starts the workers which read the UDP packets in, and then echo
+// the data back in a rate limited way
 func (u *udpServer) readWriteLoop(ctx context.Context) {
-	go func() {
-		defer u.unhealthy()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			default:
-				b := make([]byte, 1024)
-				_, sender, err := u.conn.ReadFrom(b)
-				if err != nil {
-					if ctx.Err() != nil && stderrors.Is(err, os.ErrClosed) {
-						return
-					}
-					u.logger.WithError(err).Error("Error reading udp packet")
-					continue
+	// A fixed number of workers, not a goroutine per packet: a flood of packets
+	// would start goroutines faster than they finish. Excess packets are dropped
+	// by the socket buffer instead.
+	for range u.workers {
+		go u.readWrite(ctx)
+	}
+}
+
+// readWrite handles one packet at a time until the context is cancelled
+func (u *udpServer) readWrite(ctx context.Context) {
+	defer u.unhealthy()
+	b := make([]byte, 1024) // reused: each packet is answered before the next read
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		default:
+			n, sender, err := u.conn.ReadFrom(b)
+			if err != nil {
+				if ctx.Err() != nil && stderrors.Is(err, os.ErrClosed) {
+					return
 				}
-				go u.rateLimitedEchoResponse(b, sender)
+				u.logger.WithError(err).Error("Error reading udp packet")
+				continue
 			}
+			u.rateLimitedEchoResponse(b[:n], sender)
 		}
-	}()
+	}
 }
 
 // rateLimitedEchoResponse echos the udp request, but is ignored if

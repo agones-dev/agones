@@ -642,6 +642,10 @@
                 "rateLimit": {
                   "type": "integer"
                 },
+                "workers": {
+                  "type": "integer",
+                  "minimum": 1
+                },
                 "port": {
                   "type": "integer"
                 },
