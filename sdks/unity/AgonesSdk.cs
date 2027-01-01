@@ -209,7 +209,7 @@ namespace Agones
 
         /// <summary>
         /// Move the GameServer into the Reserved state for the specified Timespan (0 seconds is forever)
-        /// Smallest unit is seconds.
+        /// Smallest unit is seconds. Partial seconds are rounded up, and the maximum is int.MaxValue seconds.
         /// </summary>
         /// <param name="duration">The time span to reserve for</param>
         /// <returns>
@@ -217,7 +217,9 @@ namespace Agones
         /// </returns>
         public async Task<bool> Reserve(TimeSpan duration)
         {
-            string json = JsonUtility.ToJson(new Duration(seconds: duration.Seconds));
+            // Round up so that a sub-second duration doesn't become 0, which is forever.
+            double seconds = Math.Max(0, Math.Min(Math.Ceiling(duration.TotalSeconds), int.MaxValue));
+            string json = JsonUtility.ToJson(new Duration(seconds: (int)seconds));
             return await requestSender.SendRequestAsync("/reserve", json).ContinueWith(task => task.Result.ok);
         }
 
