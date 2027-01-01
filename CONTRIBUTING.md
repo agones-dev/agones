@@ -70,10 +70,13 @@ without prior warning.
 - We follow the [GitHub Pull Request Model](https://help.github.com/articles/about-pull-requests/) for
   all contributions.
 - For large bodies of work, we recommend creating an issue and labelling it
-  "[kind/design](https://github.com/googleprivate/agones/issues?q=is%3Aissue+is%3Aopen+label%3Akind%2Fdesign)"
+  "[kind/design](https://github.com/agones-dev/agones/issues?q=is%3Aissue+is%3Aopen+label%3Akind%2Fdesign)"
   outlining the feature that you wish to build, and describing how it will be implemented. This gives a chance
   for review to happen early, and ensures no wasted effort occurs.
-- For new features, documentation *must* be included. Review the [Documentation Editing and Contribution](https://agones.dev/site/docs/contribute/)
+- Very large, cross-repository or controversial designs may need an
+  [Agones Feature Proposal (AFP)](https://github.com/agones-dev/community/blob/main/proposals/README.md) as well. When in
+  doubt, ask on the issue.
+- For new features, documentation *must* be included. Review the [Documentation Editing and Contribution](https://agones.dev/site/docs/contribute/documentation-editing-contribution/)
   guide for details.
 - It is strongly recommended that new API design follows the [Google AIPs](https://google.aip.dev/) design guidelines.
 - All submissions require appropriate automated unit and integration test coverage.
