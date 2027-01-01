@@ -20,7 +20,11 @@ A clear and concise description of any alternative solutions or features you've 
 Add any other context or screenshots about the feature request here.
 
 **Link to the Agones Feature Proposal (if any)**
-The link to the AFP PR.
+<!--
+Most features don't need an AFP. Large, cross-repository or controversial ones might: see
+https://github.com/agones-dev/community/blob/main/proposals/README.md
+If this has one, link to its pull request in agones-dev/community. You can add it after filing this issue.
+-->
 
 **Discussion Link (if any)**
 <!-- link to list thread, meeting, or recording where the feature was discussed before AFP creation -->

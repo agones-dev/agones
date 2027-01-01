@@ -24,7 +24,6 @@ IgnoreURLs:
   - https://twitter.com/agonesdev
   - https://www.youtube.com/playlist
   - https://docs.unrealengine.com
-  - https://github.com/agones-dev/agones/blob/main/docs/proposals
   - https://www.terraform.io/
   - https://repost\.aws/.*
   - https://1-.*\.agones\.dev
